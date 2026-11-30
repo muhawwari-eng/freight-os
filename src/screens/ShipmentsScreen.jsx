@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { moveShipmentColumn, normalizeShipmentColumns, shipmentColumns } from "../utils/shipmentColumns";
 import { CustomerSelect, FormField, PortSelect } from "../components/freightComponents";
 import { calcNetProfit, calcSalesUsd, calcTotalCostUsd, getDaysLeft, getMissingDocumentTypes, getPaymentSummary, getShipmentBillableQty, getShipmentCalendarEvents, getShipmentHealth, getShipmentLoadDescription, getShipmentPaymentStatus, getShipmentUnitLabel, money } from "../utils/freight";
 
@@ -26,12 +27,40 @@ function getSortValue(shipment, key, activeFxRate) {
   return shipment[key] || "";
 }
 
-export function ShipmentsScreen({ resetShipmentFilters, query, setQuery, shipmentFilters, customers, updateShipmentFilter, suppliers, setLineFilter, ports, canSeeFinance, role, filtered, openShipmentDetails, activeFxRate, deleteShipment, bulkUpdateShipments }) {
+export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery, shipmentFilters, customers, updateShipmentFilter, suppliers, setLineFilter, ports, canSeeFinance, role, filtered, openShipmentDetails, activeFxRate, deleteShipment, bulkUpdateShipments }) {
   const [sortConfig, setSortConfig] = useState({ key: "entryDate", direction: "desc" });
   const [viewMode, setViewMode] = useState("table");
   const [savedView, setSavedView] = useState("all");
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkStatus, setBulkStatus] = useState("Booked");
+  const storageKey = "freight_shipment_columns_v1_" + (userId || "local");
+  const [columnSettings, setColumnSettings] = useState(() => {
+    try { return normalizeShipmentColumns(JSON.parse(localStorage.getItem(storageKey))); }
+    catch { return normalizeShipmentColumns(null); }
+  });
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const [columnSaveError, setColumnSaveError] = useState("");
+  const availableColumns = columnSettings.order.map((key) => shipmentColumns.find((column) => column.key === key))
+    .filter((column) => !column.financial || canSeeFinance);
+  const visibleColumns = availableColumns.filter((column) => !columnSettings.hidden.includes(column.key));
+
+  function saveColumns(next) {
+    setColumnSettings(next);
+    try { localStorage.setItem(storageKey, JSON.stringify(next)); setColumnSaveError(""); }
+    catch { setColumnSaveError("Column changes apply now but could not be saved in this browser."); }
+  }
+
+  function renderColumn(shipment, key) {
+    if (key === "health") return renderHealth(shipment);
+    if (key === "cargoType") return <span className={`typeBadge ${(shipment.cargoType || "FCL").toLowerCase()}`}>{shipment.cargoType || "FCL"}</span>;
+    if (key === "containers") return <>{getShipmentLoadDescription(shipment)}<br /><small>{getShipmentBillableQty(shipment)} {getShipmentUnitLabel(shipment)}</small></>;
+    if (key === "vessel") return shipment.cargoType === "Air" ? "-" : shipment.vessel || "Not set";
+    if (key === "route") return shipment.pol + " - " + shipment.pod;
+    if (key === "status") return <span className="badge">{shipment.status}</span>;
+    if (key === "paymentStatus") return <span className="paymentBadge">{getShipmentPaymentStatus(shipment, activeFxRate)}</span>;
+    if (["buy", "sell", "profit"].includes(key)) return money(getSortValue(shipment, key, activeFxRate));
+    return shipment[key] || "Not set";
+  }
 
   function sortBy(key) {
     setSortConfig((current) => ({
@@ -99,10 +128,33 @@ export function ShipmentsScreen({ resetShipmentFilters, query, setQuery, shipmen
                 <p>Search and filter all shipment records.</p>
               </div>
               <div className="actions">
+                {viewMode === "table" && <button className="ghostBtn" type="button" aria-expanded={columnsOpen} aria-controls="shipment-column-settings" onClick={() => setColumnsOpen((previous) => !previous)}>Columns</button>}
                 <button className="ghostBtn" onClick={resetShipmentFilters}>Clear Filters</button>
               </div>
             </div>
 
+            {columnsOpen && viewMode === "table" && <section id="shipment-column-settings" className="shipmentColumnSettings">
+              <div className="panelHead"><h3>Table Columns</h3><div className="actions">
+                <button type="button" className="ghostBtn" onClick={() => saveColumns(normalizeShipmentColumns(null))}>Restore Defaults</button>
+                <button type="button" className="ghostBtn" onClick={() => setColumnsOpen(false)}>Done</button>
+              </div></div>
+              <ol className="shipmentColumnList">
+                {availableColumns.map((column, index) => <li key={column.key}>
+                  <label><input type="checkbox" checked={!columnSettings.hidden.includes(column.key)} disabled={column.key === "id"} onChange={(event) => saveColumns({ ...columnSettings, hidden: event.target.checked ? columnSettings.hidden.filter((key) => key !== column.key) : [...columnSettings.hidden, column.key] })} />{column.label}</label>
+                  <div className="actions">
+                    <button type="button" className="ghostBtn columnMove" aria-label={"Move " + column.label + " up"} title="Move up" disabled={index === 0} onClick={() => {
+                      const previousKey = availableColumns[index - 1]?.key;
+                      saveColumns(moveShipmentColumn(columnSettings, column.key, columnSettings.order.indexOf(previousKey) - columnSettings.order.indexOf(column.key)));
+                    }}>↑</button>
+                    <button type="button" className="ghostBtn columnMove" aria-label={"Move " + column.label + " down"} title="Move down" disabled={index === availableColumns.length - 1} onClick={() => {
+                      const nextKey = availableColumns[index + 1]?.key;
+                      saveColumns(moveShipmentColumn(columnSettings, column.key, columnSettings.order.indexOf(nextKey) - columnSettings.order.indexOf(column.key)));
+                    }}>↓</button>
+                  </div>
+                </li>)}
+              </ol>
+              {columnSaveError && <p role="alert">{columnSaveError}</p>}
+            </section>}
             <div className="filtersGrid">
               <FormField label="Search"><input placeholder="Shipment, customer, vessel..." value={query} onChange={(e) => setQuery(e.target.value)} /></FormField>
               <FormField label="Customer"><CustomerSelect value={shipmentFilters.customer} customers={[{ id: "all", name: "all" }, ...customers]} onChange={(value) => updateShipmentFilter("customer", value)} /></FormField>
@@ -138,57 +190,20 @@ export function ShipmentsScreen({ resetShipmentFilters, query, setQuery, shipmen
 
             {viewMode === "table" && <div className="tableWrap">
               <table>
-                <thead>
-                  <tr>
-                    {role === "admin" && <th>Select</th>}
-                    <SortHeader label="Shipment" sortKey="id" sortConfig={sortConfig} onSort={sortBy} />
-                    <th>Health</th>
-                    <SortHeader label="Entry Date" sortKey="entryDate" sortConfig={sortConfig} onSort={sortBy} />
-                    <SortHeader label="Type" sortKey="cargoType" sortConfig={sortConfig} onSort={sortBy} />
-                    <SortHeader label="Load / Units" sortKey="containers" sortConfig={sortConfig} onSort={sortBy} />
-                    <SortHeader label="Vessel" sortKey="vessel" sortConfig={sortConfig} onSort={sortBy} />
-                    <SortHeader label="Customer" sortKey="customer" sortConfig={sortConfig} onSort={sortBy} />
-                    <SortHeader label="Route" sortKey="route" sortConfig={sortConfig} onSort={sortBy} />
-                    <SortHeader label="Cut-Off" sortKey="cutOff" sortConfig={sortConfig} onSort={sortBy} />
-                    <SortHeader label="ETD" sortKey="etd" sortConfig={sortConfig} onSort={sortBy} />
-                    <SortHeader label="ETA" sortKey="eta" sortConfig={sortConfig} onSort={sortBy} />
-                    <SortHeader label="Status" sortKey="status" sortConfig={sortConfig} onSort={sortBy} />
-                    {canSeeFinance && <SortHeader label="Purchases" sortKey="buy" sortConfig={sortConfig} onSort={sortBy} />}
-                    {canSeeFinance && <SortHeader label="Sales" sortKey="sell" sortConfig={sortConfig} onSort={sortBy} />}
-                    {canSeeFinance && <SortHeader label="Profit" sortKey="profit" sortConfig={sortConfig} onSort={sortBy} />}
-                    <SortHeader label="Payment" sortKey="paymentStatus" sortConfig={sortConfig} onSort={sortBy} />
-                    {role === "admin" && <th>Action</th>}
-                  </tr>
-                </thead>
+                <thead><tr>
+                  {role === "admin" && <th>Select</th>}
+                  {visibleColumns.map((column) => column.key === "health"
+                    ? <th key={column.key}>{column.label}</th>
+                    : <SortHeader key={column.key} label={column.label} sortKey={column.key} sortConfig={sortConfig} onSort={sortBy} />)}
+                  {role === "admin" && <th>Action</th>}
+                </tr></thead>
                 <tbody>
-                  {sortedShipments.map((s) => (
-                    <tr key={s.id} onClick={() => openShipmentDetails(s)}>
-                      {role === "admin" && <td onClick={(event) => event.stopPropagation()}><input type="checkbox" checked={selectedIds.includes(s.id)} onChange={(event) => toggleSelected(s.id, event.target.checked)} /></td>}
-                      <td>{s.id}</td>
-                      <td>{renderHealth(s)}</td>
-                      <td>{s.entryDate || "Not set"}</td>
-                      <td><span className={`typeBadge ${(s.cargoType || "FCL").toLowerCase()}`}>{s.cargoType || "FCL"}</span></td>
-                      <td>
-                        {getShipmentLoadDescription(s)}
-                        <br />
-                        <small>{getShipmentBillableQty(s)} {getShipmentUnitLabel(s)}</small>
-                      </td>
-                      <td>{(s.cargoType || "FCL") === "Air" ? "-" : s.vessel || "Not set"}</td>
-                      <td>{s.customer}</td>
-                      <td>{s.pol} → {s.pod}</td>
-                      <td>{s.cutOff || "Not set"}</td>
-                      <td>{s.etd || "Not set"}</td>
-                      <td>{s.eta || "Not set"}</td>
-                      <td><span className="badge">{s.status}</span></td>
-                      {canSeeFinance && <td>{money(calcTotalCostUsd(s, activeFxRate))}</td>}
-                      {canSeeFinance && <td>{money(calcSalesUsd(s, activeFxRate))}</td>}
-                      {canSeeFinance && <td><b>{money(calcNetProfit(s, activeFxRate))}</b></td>}
-                      <td><span className="paymentBadge">{getShipmentPaymentStatus(s, activeFxRate)}</span></td>
-                      {role === "admin" && (
-                        <td><button className="dangerBtn" onClick={(e) => { e.stopPropagation(); deleteShipment(s.id); }}>Delete</button></td>
-                      )}
-                    </tr>
-                  ))}
+                  {sortedShipments.map((shipment) => <tr key={shipment.id} onClick={() => openShipmentDetails(shipment)}>
+                    {role === "admin" && <td onClick={(event) => event.stopPropagation()}><input aria-label={"Select " + shipment.id} type="checkbox" checked={selectedIds.includes(shipment.id)} onChange={(event) => toggleSelected(shipment.id, event.target.checked)} /></td>}
+                    {visibleColumns.map((column) => <td key={column.key}>{renderColumn(shipment, column.key)}</td>)}
+                    {role === "admin" && <td><button className="dangerBtn" onClick={(event) => { event.stopPropagation(); deleteShipment(shipment.id); }}>Delete</button></td>}
+                  </tr>)}
+                  {!sortedShipments.length && <tr><td colSpan={visibleColumns.length + (role === "admin" ? 2 : 0)}>No shipments found.</td></tr>}
                 </tbody>
               </table>
             </div>}
