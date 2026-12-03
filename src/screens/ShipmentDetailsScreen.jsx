@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { OperationCenter } from "./OperationCenter";
 import { CargoSelect, ContainerSelect, CustomerSelect, FormField, PaymentSelect, PaymentSummaryBox, PortSelect, StatusSelect, SupplierSelect } from "../components/freightComponents";
 import { generateInvoicePdf } from "../services/pdf";
 import { calcExpensesUsd, calcGrossProfit, calcNetProfit, calcSalesUsd, calcTotalCostUsd, calcTransportTry, getExpenses, getMissingDocumentTypes, getPayments, getShipmentBillableQty, getShipmentDocuments, getShipmentFinancialLedger, getShipmentHealth, getShipmentInternalNotes, getShipmentLoadDescription, getShipmentPaymentStatus, getShipmentShareLinks, getShipmentUnitLabel, getTaskStatus, getTasks, getTimelineEvents, getTransports, isAirShipment, isFclShipment, isFullTruckShipment, money, requiredShipmentDocumentTypes } from "../utils/freight";
 
-const documentTypes = ["Bill of Lading", "Commercial Invoice", "Packing List", "Freight Invoice", "Customs", "Other"];
+const documentTypes = ["Booking Confirmation", "Bill of Lading", "AWB", "CMR", "Commercial Invoice", "Packing List", "Freight Invoice", "VGM", "Customs", "Loading Photos", "Other"];
 
 function formatFileSize(size) {
   const value = Number(size || 0);
@@ -22,9 +23,10 @@ function downloadDocument(document) {
 }
 
 function DetailSubtabs({ activeTab, setActiveTab, canSeeFinance }) {
-  const tabs = ["overview", canSeeFinance && "finance", "tasks", "documents", "notes", "share", "timeline"].filter(Boolean);
+  const tabs = ["overview", "operation", canSeeFinance && "finance", "tasks", "documents", "notes", "share", "timeline"].filter(Boolean);
   const labels = {
     overview: "Overview",
+    operation: "Operation",
     finance: "Finance",
     tasks: "Tasks",
     documents: "Documents",
@@ -136,7 +138,7 @@ function TimelineItem({ event }) {
   );
 }
 
-export function ShipmentDetailsScreen({ selectedShipment, activeFxRate, canSeeFinance, canEditOperation, startEditShipment, setTab, isEditing, saveEditShipment, editForm, customers, updateEdit, canEditCore, suppliers, ports, setIsEditing, createAutoTasksForShipment, toggleTaskStatus, role, deleteTask, saveShipmentDocument, deleteShipmentDocument, toggleShipmentDocumentCustomerDownload, shareShipmentWithCustomer, disableShipmentShareLink, duplicateShipment, addInternalNoteToShipment }) {
+export function ShipmentDetailsScreen({ operationProps, selectedShipment, activeFxRate, canSeeFinance, canEditOperation, startEditShipment, setTab, isEditing, saveEditShipment, editForm, customers, updateEdit, canEditCore, suppliers, ports, setIsEditing, createAutoTasksForShipment, toggleTaskStatus, role, deleteTask, saveShipmentDocument, deleteShipmentDocument, toggleShipmentDocumentCustomerDownload, shareShipmentWithCustomer, disableShipmentShareLink, duplicateShipment, addInternalNoteToShipment }) {
   const [detailTab, setDetailTab] = useState("overview");
   const [documentType, setDocumentType] = useState("Bill of Lading");
   const [noteText, setNoteText] = useState("");
@@ -190,6 +192,7 @@ export function ShipmentDetailsScreen({ selectedShipment, activeFxRate, canSeeFi
       ) : (
         <>
           <DetailSubtabs activeTab={detailTab} setActiveTab={setDetailTab} canSeeFinance={canSeeFinance} />
+          {detailTab === "operation" && <OperationCenter single shipments={[selectedShipment]} {...operationProps} />}
 
           {detailTab === "overview" && (
             <>

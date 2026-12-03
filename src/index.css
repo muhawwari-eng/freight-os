@@ -2,6 +2,39 @@
   box-sizing: border-box;
 }
 
+.operationCenter { display: grid; gap: 16px; min-width: 0; }
+.operationCenter h2 { font-size: 22px; margin: 0; }
+.operationMetrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.operationMetrics button { display: grid; gap: 8px; text-align: left; padding: 14px; border-radius: 6px; color: #dfebee; background: #14292f; border: 1px solid #37535a; min-width: 0; }
+.operationMetrics button.active { border-color: #79d5bf; background: #17463d; }
+.operationMetrics button span { font-size: 13px; overflow-wrap: anywhere; }
+.operationMetrics button b { font-size: 26px; }
+.operationToolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 10px; align-items: end; }
+.operationFileBar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; border-block: 1px solid #334155; padding: 14px 0; }
+.operationFileBar > label { min-width: min(300px, 100%); }
+.operationFileBar .actions { flex-wrap: wrap; }
+.operationCenter button, .operationCenter input, .operationCenter select { border-radius: 6px; }
+.operationTable td:first-child { min-width: 220px; max-width: 320px; white-space: normal; }
+.operationTable small, .operationCenter p small { display: block; margin-top: 5px; overflow-wrap: anywhere; }
+.operationTable .operationOverdue { border-left: 3px solid #f87171; }
+.operationTable .operationSoon { border-left: 3px solid #fb923c; }
+.operationWarning { color: #fca5a5; }
+.operationStatus { display: inline-block; padding: 6px 8px; border-radius: 4px; background: #24404a; }
+.statusCompleted { color: #86efac; background: #143c2b; }
+.statusWaitingforReply { color: #fde68a; background: #463b16; }
+.statusNotApplicable { color: #bac3cb; background: #303942; }
+.operationTaskActions { display: flex; flex-wrap: wrap; gap: 6px; max-width: 250px; }
+.operationTaskActions button { padding: 7px 10px; font-size: 12px; }
+.operationOverlay { position: fixed; inset: 0; z-index: 1000; background: #000b; display: grid; place-items: center; padding: 16px; }
+.operationDialog { background: #101f29; border: 1px solid #507080; border-radius: 8px; padding: 22px; width: min(900px, 100%); max-height: 90vh; overflow-y: auto; }
+.operationDialog .actions { flex-wrap: wrap; }
+.operationDialog input[type=checkbox] { width: 18px; height: 18px; }
+.operationDialog textarea { width: 100%; min-height: 80px; background: #0f172a; color: white; border: 1px solid #334155; padding: 10px; }
+.operationDeadlineGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.operationDeadlineGrid label { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
+@media (max-width: 900px) { .operationMetrics, .operationDeadlineGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 540px) { .operationMetrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .operationDeadlineGrid, .operationDialog .formGrid { grid-template-columns: 1fr; } .operationDialog { padding: 14px; } }
+
 .shipmentColumnSettings { margin: 16px 0; padding: 16px 0; border-top: 1px solid #334155; border-bottom: 1px solid #334155; }
 .shipmentColumnSettings h3 { margin: 0; font-size: 16px; }
 .shipmentColumnList { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr)); gap: 8px 20px; }

@@ -25,6 +25,8 @@ import { SuppliersScreen } from "./screens/SuppliersScreen";
 import { PortsScreen } from "./screens/PortsScreen";
 import { ReportsScreen } from "./screens/ReportsScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
+import { OperationCenter } from "./screens/OperationCenter";
+import { generateOperationChecklist, operationDone, operationReminderCandidates, operationStatus, taskDeadline } from "./utils/operations";
 import { PresentationScreen, PresentationSetup } from "./screens/PresentationMode";
 import { presentationStorageKey, readPresentationMode } from "./utils/presentation";
 import { supplierKey } from "./utils/supplierSettlement";
@@ -777,6 +779,7 @@ export default function App() {
     const acc = { total: 0, pending: 0, done: 0, overdue: 0, dueSoon: 0 };
     shipments.forEach((shipment) => {
       getTasks(shipment).forEach((task) => {
+        if (task.status === "Not Applicable") return;
         acc.total += 1;
         const status = getTaskStatus(task);
         if (status === "Done") acc.done += 1;
@@ -803,7 +806,7 @@ export default function App() {
         }))
       )
       .filter((task) => {
-        if (taskFilter === "open") return task.taskStatus !== "Done";
+        if (taskFilter === "open") return !["Done", "Not Applicable"].includes(task.taskStatus);
         if (taskFilter === "done") return task.taskStatus === "Done";
         if (taskFilter === "overdue") return task.taskStatus === "Overdue";
         if (taskFilter === "dueSoon") return task.taskStatus === "Due Soon";
@@ -2201,6 +2204,8 @@ export default function App() {
 function saveEditShipment(e) {
   e.preventDefault();
   if (!selectedShipment?.id) return;
+  if (editForm.status === "Completed" && getTasks(selectedShipment).some((task) => !operationDone(task))
+    && !confirm("This shipment has incomplete operation tasks. Mark the shipment Completed anyway?")) return;
   const draftShipment = { ...editForm };
   const billableQty = getShipmentBillableQty(draftShipment);
   const isFcl = isFclShipment(draftShipment);
@@ -2274,7 +2279,8 @@ function addShipmentFromForm(e) {
       timeline: [createTimelineEvent("Shipment", "Shipment created", `${bookingForm.customer} | ${bookingForm.pol} -> ${bookingForm.pod}`)],
     }));
 
-    setShipments((prev) => dedupeShipments([newShipment, ...prev]));
+    const operationShipment = generateOperationChecklist(newShipment, user?.email || "owner");
+    setShipments((prev) => dedupeShipments([operationShipment, ...prev]));
     setBookingForm({ ...emptyBookingForm, entryDate: getLocalTodayDateKey() });
     setTab("shipments");
   }
@@ -2751,6 +2757,77 @@ function addShipmentFromForm(e) {
     if (updatedSelected) setSelectedShipment(updatedSelected);
   }
 
+  function mutateOperation(shipmentId, transform, title) {
+    if (!canEditOperation || presentation) return false;
+    const apply = (shipment) => {
+      if (shipment.id !== shipmentId) return shipment;
+      return normalizeShipment(withTimeline(transform(shipment), createTimelineEvent("Operation", title, shipment.bookingNo || shipment.id)));
+    };
+    setShipments((previous) => previous.map(apply));
+    if (selectedShipment?.id === shipmentId) setSelectedShipment((previous) => previous ? apply(previous) : previous);
+    return true;
+  }
+
+  function saveOperationTask(shipmentId, draft) {
+    if (!draft.title?.trim()) return false;
+    const allowed = ["title", "description", "assignedTo", "priority", "status", "dueDate", "manualDeadline", "timezoneOffset", "deadlineRequired", "reminderAt", "lastFollowUp", "nextFollowUp", "waitingFor", "contactPerson", "subject", "note", "documentId"];
+    const changes = Object.fromEntries(allowed.filter((key) => key in draft).map((key) => [key, draft[key]]));
+    const id = draft.id || "OP-" + crypto.randomUUID();
+    return mutateOperation(shipmentId, (shipment) => {
+      const existing = getTasks(shipment).find((task) => task.id === id);
+      const completed = operationStatus(changes) === "Completed";
+      const task = { ...existing, ...changes, id, operation: true, title: changes.title.trim(),
+        status: completed ? "Done" : changes.status || "Pending",
+        createdAt: existing?.createdAt || new Date().toISOString(), createdBy: existing?.createdBy || user?.email,
+        updatedAt: new Date().toISOString(), updatedBy: user?.email,
+        completedAt: completed ? existing?.completedAt || new Date().toISOString() : "",
+        completedBy: completed ? existing?.completedBy || user?.email : "",
+      };
+      return { ...shipment, tasks: existing ? getTasks(shipment).map((row) => row.id === id ? task : row) : [...getTasks(shipment), task] };
+    }, draft.id ? "Task updated: " + draft.title : "Task created: " + draft.title);
+  }
+
+  function generateShipmentOperation(shipmentId) {
+    return mutateOperation(shipmentId, (shipment) => generateOperationChecklist(shipment, user?.email), "Operation checklist generated");
+  }
+
+  function saveShipmentOperation(shipmentId, draft) {
+    const changes = Object.fromEntries(["operationDirection", "operationDeadlines", "operationClosed"].filter((key) => key in draft).map((key) => [key, draft[key]]));
+    return mutateOperation(shipmentId, (shipment) => {
+      const updated = { ...shipment, ...changes, operationClosedAt: changes.operationClosed ? new Date().toISOString() : shipment.operationClosedAt };
+      return { ...updated, tasks: getTasks(updated).map((task) => task.deadlineSource && !task.manualDeadline ? { ...task, dueDate: taskDeadline(updated, task).value } : task) };
+    }, "Operation details updated");
+  }
+
+  function moveOperationTask(shipmentId, taskId, direction) {
+    return mutateOperation(shipmentId, (shipment) => {
+      const tasks = [...getTasks(shipment)];
+      const index = tasks.findIndex((task) => task.id === taskId);
+      const target = index + direction;
+      if (index >= 0 && target >= 0 && target < tasks.length) [tasks[index], tasks[target]] = [tasks[target], tasks[index]];
+      return { ...shipment, tasks };
+    }, "Task order changed");
+  }
+
+  function checkOperationReminders() {
+    if (!canEditOperation || presentation || !onlineDataLoaded) return;
+    const apply = (shipment) => {
+      const existing = shipment.operationAlerts || [];
+      const ids = new Set(existing.map((alert) => alert.id));
+      const added = operationReminderCandidates(shipment).filter((alert) => !ids.has(alert.id));
+      return added.length ? { ...shipment, operationAlerts: [...added, ...existing] } : shipment;
+    };
+    setShipments((previous) => {
+      const next = previous.map(apply);
+      return next.some((shipment, index) => shipment !== previous[index]) ? next : previous;
+    });
+    setSelectedShipment((previous) => previous ? apply(previous) : previous);
+  }
+
+  function readOperationAlert(shipmentId, alertId) {
+    return mutateOperation(shipmentId, (shipment) => ({ ...shipment, operationAlerts: (shipment.operationAlerts || []).map((alert) => alert.id === alertId ? { ...alert, read: true } : alert) }), "Operation reminder read");
+  }
+
   function addTaskToShipment(e) {
     e.preventDefault();
     if (!canEditOperation) {
@@ -3160,6 +3237,7 @@ function importLocalBackup(event) {
           {canEditCore && <button className={tab === "booking" ? "active" : ""} onClick={() => setTab("booking")}>+ Booking</button>}
           {canSeeFinance && <button className={tab === "financialManagement" ? "active" : ""} onClick={() => setTab("financialManagement")}>▤ Financial Management</button>}
           <button className={tab === "tasks" ? "active" : ""} onClick={() => setTab("tasks")}>⏰ Tasks</button>
+          <button className={tab === "operationCenter" ? "active" : ""} onClick={() => setTab("operationCenter")}>Operation Center</button>
           {canSeeFinance && <button className={tab === "exchange" ? "active" : ""} onClick={() => setTab("exchange")}>💱 Exchange Rate</button>}
           <button className={tab === "ports" ? "active" : ""} onClick={() => setTab("ports")}>⚓ Ports</button>
           <button className={tab === "reports" ? "active" : ""} onClick={() => setTab("reports")}>📊 Reports</button>
@@ -3210,7 +3288,7 @@ function importLocalBackup(event) {
 
         {tab === "dashboard" && <DashboardScreen totals={totals} taskDashboard={taskDashboard} canSeeFinance={canSeeFinance} notifications={notifications} clearNotifications={clearNotifications} markNotificationRead={markNotificationRead} actionCenter={actionCenter} financialDashboard={financialDashboard} cashPosition={cashPosition} monthlyFinancialDashboard={monthlyFinancialDashboard} financialMonth={financialMonth} setFinancialMonth={setFinancialMonth} dashboardCharts={dashboardCharts} shipments={shipments} activeFxRate={activeFxRate} openShipmentDetails={openShipmentDetails} />}
 
-        {tab === "details" && selectedShipment && <ShipmentDetailsScreen selectedShipment={selectedShipment} activeFxRate={activeFxRate} canSeeFinance={canSeeFinance} canEditOperation={canEditOperation} startEditShipment={startEditShipment} setTab={setTab} isEditing={isEditing} saveEditShipment={saveEditShipment} editForm={editForm} customers={customers} updateEdit={updateEdit} canEditCore={canEditCore} suppliers={suppliers} ports={ports} setIsEditing={setIsEditing} createAutoTasksForShipment={createAutoTasksForShipment} toggleTaskStatus={toggleTaskStatus} role={role} deleteTask={deleteTask} saveShipmentDocument={saveShipmentDocument} deleteShipmentDocument={deleteShipmentDocument} toggleShipmentDocumentCustomerDownload={toggleShipmentDocumentCustomerDownload} shareShipmentWithCustomer={shareShipmentWithCustomer} disableShipmentShareLink={disableShipmentShareLink} duplicateShipment={duplicateShipment} addInternalNoteToShipment={addInternalNoteToShipment} />}
+        {tab === "details" && selectedShipment && <ShipmentDetailsScreen operationProps={{ onCheckReminders: checkOperationReminders, onReadAlert: readOperationAlert, canEdit: canEditOperation, onTaskSave: saveOperationTask, onGenerate: generateShipmentOperation, onShipmentSave: saveShipmentOperation, onMove: moveOperationTask, onOpenShipment: openShipmentDetails }} selectedShipment={selectedShipment} activeFxRate={activeFxRate} canSeeFinance={canSeeFinance} canEditOperation={canEditOperation} startEditShipment={startEditShipment} setTab={setTab} isEditing={isEditing} saveEditShipment={saveEditShipment} editForm={editForm} customers={customers} updateEdit={updateEdit} canEditCore={canEditCore} suppliers={suppliers} ports={ports} setIsEditing={setIsEditing} createAutoTasksForShipment={createAutoTasksForShipment} toggleTaskStatus={toggleTaskStatus} role={role} deleteTask={deleteTask} saveShipmentDocument={saveShipmentDocument} deleteShipmentDocument={deleteShipmentDocument} toggleShipmentDocumentCustomerDownload={toggleShipmentDocumentCustomerDownload} shareShipmentWithCustomer={shareShipmentWithCustomer} disableShipmentShareLink={disableShipmentShareLink} duplicateShipment={duplicateShipment} addInternalNoteToShipment={addInternalNoteToShipment} />}
 
 {tab === "shipments" && <ShipmentsScreen key={user.id} userId={user.id} resetShipmentFilters={resetShipmentFilters} query={query} setQuery={setQuery} shipmentFilters={shipmentFilters} customers={customers} updateShipmentFilter={updateShipmentFilter} suppliers={suppliers} setLineFilter={setLineFilter} ports={ports} canSeeFinance={canSeeFinance} role={role} filtered={filtered} openShipmentDetails={openShipmentDetails} activeFxRate={activeFxRate} deleteShipment={deleteShipment} bulkUpdateShipments={bulkUpdateShipments} />}
 
@@ -3227,6 +3305,7 @@ function importLocalBackup(event) {
         {tab === "financialManagement" && canSeeFinance && <FinancialManagementScreen saveSupplierSettlement={saveSupplierSettlement} cancelSupplierSettlement={cancelSupplierSettlement} updateFinancialPayment={updateFinancialPayment} deletePayment={deletePayment} shipments={shipments} customers={customers} suppliers={suppliers} activeFxRate={activeFxRate} canManagePayments={canManagePayments} saveFinancialInvoice={saveFinancialInvoice} deleteFinancialInvoice={deleteFinancialInvoice} approveFinancialInvoice={approveFinancialInvoice} toggleFinancialClosed={toggleFinancialClosed} addInvoicePayment={addInvoicePayment} addAllocatedInvoicePayment={addAllocatedInvoicePayment} assignInvoicePayment={assignInvoicePayment} />}
 
         {tab === "tasks" && <TasksScreen canEditOperation={canEditOperation} checkAndSendReminders={checkAndSendReminders} reminderRunning={reminderRunning} taskFilter={taskFilter} setTaskFilter={setTaskFilter} taskDashboard={taskDashboard} addTaskToShipment={addTaskToShipment} taskForm={taskForm} updateTask={updateTask} shipments={shipments} selectedTaskShipment={selectedTaskShipment} notifications={notifications} clearNotifications={clearNotifications} allTasks={allTasks} toggleTaskStatus={toggleTaskStatus} role={role} deleteTask={deleteTask} />}
+        {tab === "operationCenter" && <OperationCenter onCheckReminders={checkOperationReminders} onReadAlert={readOperationAlert} shipments={shipments} canEdit={canEditOperation} onTaskSave={saveOperationTask} onGenerate={generateShipmentOperation} onShipmentSave={saveShipmentOperation} onMove={moveOperationTask} onOpenShipment={openShipmentDetails} />}
 
         {tab === "exchange" && canSeeFinance && <ExchangeScreen activeFxRate={activeFxRate} fxSettings={fxSettings} setFxSettings={setFxSettings} updateAutoRate={updateAutoRate} fxLoading={fxLoading} />}
 

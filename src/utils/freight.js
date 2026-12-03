@@ -136,7 +136,8 @@ export function getTasks(shipment) {
 }
 
 export function getTaskStatus(task) {
-  if ((task.status || "Pending") === "Done") return "Done";
+  if (["Done", "Completed"].includes(task.status)) return "Done";
+  if (task.status === "Not Applicable") return "Not Applicable";
   const days = getDaysLeft(task.dueDate);
   if (days === null) return "Pending";
   if (days < 0) return "Overdue";

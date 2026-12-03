@@ -11,6 +11,7 @@ export function getTitle(tab) {
     receivables: "Receivables",
     financialManagement: "Financial Management",
     tasks: "Tasks / Reminders",
+    operationCenter: "Operation Center",
     exchange: "Exchange Rate",
     ports: "Ports",
     reports: "Reports",
