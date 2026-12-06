@@ -7,7 +7,7 @@ import { getNextFinancialInvoiceNumber, isAirShipment, getPayments, getShipmentF
 
 const expenseCategories = ["Demurage", "Bill of Lading", "Storage", "Port Charges", "Lashing"];
 const saleCategories = ["Freight Sale", ...expenseCategories, "Other Income"];
-const purchaseCategories = ["Ocean Freight", "Air Freight", "Local Transport", "Expense", ...expenseCategories, "Other"];
+const purchaseCategories = ["Ocean Freight", "Air Freight", "Land Freight", "Local Transport", "Expense", ...expenseCategories, "Other"];
 
 function PaymentRecords({ shipment, activeFxRate, canManagePayments, onSave, onDelete }) {
   const [draft, setDraft] = useState(null);
@@ -189,6 +189,7 @@ export function FinancialManagementScreen({ hideSales = false, saveSupplierSettl
       if (invoiceForm.category === "Local Transport") return supplier.type === "Local Transport";
       if (invoiceForm.category === "Ocean Freight") return supplier.type === "Shipping Line";
       if (invoiceForm.category === "Air Freight") return supplier.type === "Airline";
+      if (invoiceForm.category === "Land Freight") return supplier.type === "Road Transport";
       return true;
     });
   const selectableParties = invoiceForm.party && !partyOptions.some((party) => party.name === invoiceForm.party)
@@ -202,7 +203,7 @@ export function FinancialManagementScreen({ hideSales = false, saveSupplierSettl
       return {
         ...previous,
         invoiceType: value,
-        category: value === "Sale" ? "Freight Sale" : isAirShipment(shipment) ? "Air Freight" : "Ocean Freight",
+        category: value === "Sale" ? "Freight Sale" : isAirShipment(shipment) ? "Air Freight" : ["Road", "RoadFull"].includes(shipment?.cargoType) ? "Land Freight" : "Ocean Freight",
         party: value === "Sale" ? shipment?.customer || "" : "",
       };
     });
