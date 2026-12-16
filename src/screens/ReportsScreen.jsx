@@ -34,8 +34,8 @@ function ReportSection({ title, children, actions }) {
   );
 }
 
-export function ReportsScreen({ shipments, reportFromDate, setReportFromDate, reportToDate, setReportToDate, canSeeFinance, exportDetailedReportExcel, exportDetailedReportPdf, reportData, clientReportCustomer, customers, customerStatementOptions, setClientReportCustomer, customerStatement, supplierReportSupplier, suppliers, setSupplierReportSupplier, supplierStatement, agingReport, partnerStats, exportClientReportExcel, exportClientReportPdf, exportSupplierReportExcel, exportSupplierReportPdf, openShipmentDetails, activeFxRate }) {
-  const [reportView, setReportView] = useState(canSeeFinance ? "customer" : "shipments");
+export function ReportsScreen({ hideStatements = false, shipments, reportFromDate, setReportFromDate, reportToDate, setReportToDate, canSeeFinance, exportDetailedReportExcel, exportDetailedReportPdf, reportData, clientReportCustomer, customers, customerStatementOptions, setClientReportCustomer, customerStatement, supplierReportSupplier, suppliers, setSupplierReportSupplier, supplierStatement, agingReport, partnerStats, exportClientReportExcel, exportClientReportPdf, exportSupplierReportExcel, exportSupplierReportPdf, openShipmentDetails, activeFxRate }) {
+  const [reportView, setReportView] = useState(canSeeFinance ? hideStatements ? "unpaid" : "customer" : "shipments");
   const [unpaidFilters, setUnpaidFilters] = useState({ type: "all", category: "all", party: "all" });
   const rangeLabel = getDateRangeLabel(reportFromDate, reportToDate);
 
@@ -108,8 +108,8 @@ export function ReportsScreen({ shipments, reportFromDate, setReportFromDate, re
   }, { in: 0, out: 0 }), [paymentRows]);
 
   const tabs = [
-    canSeeFinance && { key: "customer", label: "Customer Statement", count: customerStatement.rows.length },
-    canSeeFinance && { key: "supplier", label: "Supplier Statement", count: supplierStatement.rows.length },
+    !hideStatements && canSeeFinance && { key: "customer", label: "Customer Statement", count: customerStatement.rows.length },
+    !hideStatements && canSeeFinance && { key: "supplier", label: "Supplier Statement", count: supplierStatement.rows.length },
     canSeeFinance && { key: "unpaid", label: "Unpaid", count: unpaidRows.length },
     canSeeFinance && { key: "payments", label: "Payments", count: paymentRows.length },
     canSeeFinance && { key: "profit", label: "Shipment Profit", count: reportData.shipments.length },
@@ -146,7 +146,7 @@ export function ReportsScreen({ shipments, reportFromDate, setReportFromDate, re
         </div>
       </div>
 
-      {canSeeFinance && (
+      {canSeeFinance && !hideStatements && (
         <section className="stats compactStats">
           <Card icon="$" title="Customer Balance" value={money(customerStatement.remainingUsd)} />
           <Card icon="$" title="Supplier Payable" value={money(supplierStatement.remainingUsd)} />

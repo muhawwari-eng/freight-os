@@ -2,6 +2,23 @@
   box-sizing: border-box;
 }
 
+.reportViewNav { display: flex; flex-wrap: wrap; border-bottom: 1px solid #3b505b; gap: 4px; margin-bottom: 16px; }
+.reportViewNav button { border-radius: 4px 4px 0 0; background: transparent; color: #b6cbd4; border-bottom: 3px solid transparent; padding: 12px 14px; }
+.reportViewNav button.active { color: #d7fff0; border-color: #60c4a7; background: #16382f; }
+.reportControlBar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 12px; align-items: end; }
+.reportsWorkbench input, .reportsWorkbench select, .reportsWorkbench button { border-radius: 5px; }
+.reportsWorkbench .actions { flex-wrap: wrap; }
+.reportBalanceStrip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-block: 1px solid #37505b; background: #14252c; }
+.reportBalanceStrip > div { display: grid; gap: 8px; padding: 18px; min-width: 0; }
+.reportBalanceStrip small { color: #b0c7ce; }
+.reportBalanceStrip strong { font-size: 24px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.reportNumber { text-align: right; font-variant-numeric: tabular-nums; }
+.reportCheck { display: flex; align-items: center; gap: 8px; min-height: 42px; }
+.reportCheck input { width: 18px; height: 18px; }
+.reportDateWarning { color: #e8ce8e; font-size: 13px; margin: 0; }
+.reportTableWrap small { display: block; color: #aac4cc; }
+@media(max-width: 760px) { .reportBalanceStrip { grid-template-columns: repeat(2, minmax(0, 1fr)); } .reportsWorkbench .panelHead { align-items: stretch; } }
+
 .operationCenter { display: grid; gap: 16px; min-width: 0; }
 .operationCenter h2 { font-size: 22px; margin: 0; }
 .operationMetrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }

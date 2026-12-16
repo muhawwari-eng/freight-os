@@ -23,7 +23,7 @@ import { ExchangeScreen } from "./screens/ExchangeScreen";
 import { CustomersScreen } from "./screens/CustomersScreen";
 import { SuppliersScreen } from "./screens/SuppliersScreen";
 import { PortsScreen } from "./screens/PortsScreen";
-import { ReportsScreen } from "./screens/ReportsScreen";
+import { ReportsWorkspace as ReportsScreen } from "./screens/ReportsWorkspace";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { OperationCenter } from "./screens/OperationCenter";
 import { generateOperationChecklist, operationDone, operationReminderCandidates, operationStatus, taskDeadline } from "./utils/operations";
