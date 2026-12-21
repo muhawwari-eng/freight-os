@@ -5,7 +5,7 @@ import { getPayments, money } from "../utils/freight";
 import { allocateSupplierSettlement, supplierKey, supplierOpenInvoices } from "../utils/supplierSettlement";
 import { generateSupplierSettlementPdf } from "../services/pdf";
 
-export function SupplierSettlement({ shipments, activeFxRate, onSave, onCancel, incoming = false }) {
+export function SupplierSettlement({ shipments, activeFxRate, onSave, onCancel, incoming = false, openInitially = false }) {
   const [party, setParty] = useState("");
   const [excluded, setExcluded] = useState([]);
   const [form, setForm] = useState({ amount: "", currency: "USD", fxRate: String(activeFxRate), paidDate: getLocalTodayDateKey(), method: "Bank Transfer", note: "" });
@@ -27,7 +27,7 @@ export function SupplierSettlement({ shipments, activeFxRate, onSave, onCancel, 
     batch.rows.push({ shipment, payment });
     batches.set(batch.id, batch);
   }));
-  return <details className="financeLedger">
+  return <details className="financeLedger" open={openInitially || undefined}>
     <summary>{incoming ? "Customer Account Collection" : "Supplier Account Settlement"}</summary>
     <form onSubmit={(event) => {
       event.preventDefault();
