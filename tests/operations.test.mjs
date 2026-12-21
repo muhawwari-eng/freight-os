@@ -1,5 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { operationFilesForMonth } from "../src/utils/operations.js";
+
+test("month filter uses shipment entry month and numeric file order without mutating originals", () => {
+  const files = [{ id: "SHP-2026-9", entryDate: "2026-02-01" }, { id: "SHP-2026-100", entryDate: "2026-01-02" }, { id: "SHP-2026-10", createdAt: "2026-02-03T08:00:00Z" }, { id: "SHP-2027-001", entryDate: "2027-02-01" }];
+  assert.deepEqual(operationFilesForMonth(files, "2026-02").map((file) => file.id), ["SHP-2026-10", "SHP-2026-9"]);
+  assert.deepEqual(operationFilesForMonth(files).map((file) => file.id), ["SHP-2027-001", "SHP-2026-100", "SHP-2026-10", "SHP-2026-9"]);
+  assert.equal(files[0].id, "SHP-2026-9");
+  assert.equal(operationFilesForMonth(files, "2025-01").length, 0);
+});
 import { generateOperationChecklist, operationDone, operationProgress, operationReminderCandidates, operationTime, taskDeadline, taskIndicators } from "../src/utils/operations.js";
 
 test("sea, road and air checklists are distinct and idempotent, preserving finance and legacy tasks", () => {

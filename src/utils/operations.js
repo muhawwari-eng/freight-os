@@ -1,6 +1,13 @@
 export const operationStatuses = ["Pending", "In Progress", "Waiting for Reply", "Completed", "Not Applicable"];
 export const operationPriorities = ["Low", "Normal", "High", "Urgent"];
 export const waitingParties = ["Customer", "Shipping Line", "Agent", "Supplier", "Customs Broker", "Transport Company", "Other"];
+export function compareOperationFiles(left, right) {
+  return String(right.id || "").localeCompare(String(left.id || ""), undefined, { numeric: true, sensitivity: "base" });
+}
+export function operationFilesForMonth(shipments, month = "") {
+  return shipments.filter((shipment) => !month || String(shipment.entryDate || shipment.createdAt || "").slice(0, 7) === month)
+    .sort(compareOperationFiles);
+}
 const sea = [
   ["booking", "Booking Confirmation"], ["customer-booking", "Customer Booking Confirmation"],
   ["ready", "Cargo Readiness", "cargoReady"], ["release", "Container Release"], ["trucking", "Trucking Arrangement"],

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { FormField } from "../components/freightComponents";
-import { operationDay, operationDeadlineFields, operationDone, operationPriorities, operationProgress, operationStatus, operationStatuses, taskDeadline, taskIndicators, waitingParties } from "../utils/operations";
+import { compareOperationFiles, operationFilesForMonth, operationDay, operationDeadlineFields, operationDone, operationPriorities, operationProgress, operationStatus, operationStatuses, taskDeadline, taskIndicators, waitingParties } from "../utils/operations";
 
 function TaskEditor({ shipment, task, onSave, onClose }) {
   const [draft, setDraft] = useState(() => ({ ...task, status: operationStatus(task), dueDate: taskDeadline(shipment, task).value, timezoneOffset: taskDeadline(shipment, task).offset || "+03:00" }));
@@ -60,15 +60,17 @@ export function OperationCenter({ shipments, canEdit, onTaskSave, onGenerate, on
     return () => clearInterval(timer);
   }, [canEdit]);
   const [view, setView] = useState("active");
+  const [month, setMonth] = useState("");
+  const scopedShipments = operationFilesForMonth(shipments, single ? "" : month);
   const [filters, setFilters] = useState({ query: "", customer: "", type: "", supplier: "", origin: "", destination: "", status: "", priority: "", assigned: "", from: "", to: "" });
   const [fileId, setFileId] = useState("");
   const [editing, setEditing] = useState(null);
   const [deadlineFile, setDeadlineFile] = useState(null);
   const updateFilter = (field, value) => setFilters((previous) => ({ ...previous, [field]: value }));
-  const current = single ? shipments[0] : shipments.find((shipment) => shipment.id === fileId);
-  const rows = shipments.flatMap((shipment) => (shipment.tasks || []).map((task) => ({ shipment, task, ...taskIndicators(shipment, task, now) })));
-  const alerts = shipments.flatMap((shipment) => (shipment.operationAlerts || []).filter((alert) => !alert.read && (shipment.tasks || []).some((task) => task.id === alert.taskId && !operationDone(task))).map((alert) => ({ ...alert, shipment })));
-  const active = shipments.filter((shipment) => !["Completed", "Cancelled"].includes(shipment.status) && !shipment.operationClosed);
+  const current = single ? scopedShipments[0] : scopedShipments.find((shipment) => shipment.id === fileId);
+  const rows = scopedShipments.flatMap((shipment) => (shipment.tasks || []).map((task) => ({ shipment, task, ...taskIndicators(shipment, task, now) })));
+  const alerts = scopedShipments.flatMap((shipment) => (shipment.operationAlerts || []).filter((alert) => !alert.read && (shipment.tasks || []).some((task) => task.id === alert.taskId && !operationDone(task))).map((alert) => ({ ...alert, shipment })));
+  const active = scopedShipments.filter((shipment) => !["Completed", "Cancelled"].includes(shipment.status) && !shipment.operationClosed);
   const missingFiles = new Set(rows.filter((row) => row.missing).map((row) => row.shipment.id));
   const completedToday = (row) => operationStatus(row.task) === "Completed" && row.task.completedAt && operationDay(row.task.completedAt) === operationDay(now);
   const matchesView = (row) => view === "all" || (view === "active" && row.open && active.some((shipment) => shipment.id === row.shipment.id))
@@ -85,7 +87,8 @@ export function OperationCenter({ shipments, canEdit, onTaskSave, onGenerate, on
       && (!filters.priority || task.priority === filters.priority) && (!filters.assigned || task.assignedTo === filters.assigned)
       && (!filters.from || (Number.isFinite(row.due) && operationDay(row.due) >= filters.from))
       && (!filters.to || (Number.isFinite(row.due) && operationDay(row.due) <= filters.to));
-  }).sort((a, b) => Number(b.overdue || b.followUpDue) - Number(a.overdue || a.followUpDue)
+  }).sort((a, b) => compareOperationFiles(a.shipment, b.shipment)
+    || Number(b.overdue || b.followUpDue) - Number(a.overdue || a.followUpDue)
     || operationPriorities.indexOf(b.task.priority) - operationPriorities.indexOf(a.task.priority)
     || (Number.isFinite(a.due) ? a.due : Infinity) - (Number.isFinite(b.due) ? b.due : Infinity));
   const metrics = [["active", "Active Bookings", active.length], ["today", "Today's Tasks", rows.filter((row) => row.today).length],
@@ -101,13 +104,14 @@ export function OperationCenter({ shipments, canEdit, onTaskSave, onGenerate, on
     {alerts.length > 0 && <details><summary>Unread Operation Reminders ({alerts.length})</summary>{alerts.map((alert) => <div className="transportLine" key={alert.shipment.id + alert.id}><button type="button" className="linkBtn" onClick={() => { setFileId(alert.shipment.id); setView("all"); }}>{alert.shipment.bookingNo || alert.shipment.id} / {alert.title} / {alert.taskTitle}</button>{canEdit && <button className="ghostBtn" type="button" onClick={() => onReadAlert(alert.shipment.id, alert.id)}>Mark Read</button>}</div>)}</details>}
     <div className="operationMetrics">{metrics.map(([key, label, count]) => <button type="button" key={key} aria-pressed={view === key} className={view === key ? "active" : ""} onClick={() => { setView(key); if (!single) setFileId(""); }}><span>{label}</span><b>{count}</b></button>)}</div>
     <div className="operationToolbar">
+      {!single && <FormField label="Shipment Entry Month"><input type="month" value={month} onChange={(event) => { setMonth(event.target.value); setFileId(""); }} /></FormField>}
       <FormField label="Search / Booking"><input value={filters.query} onChange={(event) => updateFilter("query", event.target.value)} /></FormField>
-      {[["customer", "Customer", options(shipments.map((shipment) => shipment.customer))], ["type", "Transport", options(shipments.map((shipment) => shipment.cargoType))], ["supplier", "Line / Supplier", options(shipments.map((shipment) => shipment.line))], ["origin", "Origin", options(shipments.map((shipment) => shipment.pol))], ["destination", "Destination", options(shipments.map((shipment) => shipment.pod))], ["status", "Task Status", operationStatuses], ["priority", "Priority", operationPriorities], ["assigned", "Assigned To", options(rows.map((row) => row.task.assignedTo))]].map(([key, label, values]) => <FormField key={key} label={label}><select value={filters[key]} onChange={(event) => updateFilter(key, event.target.value)}><option value="">All</option>{values.map((value) => <option key={value}>{value}</option>)}</select></FormField>)}
+      {[["customer", "Customer", options(scopedShipments.map((shipment) => shipment.customer))], ["type", "Transport", options(scopedShipments.map((shipment) => shipment.cargoType))], ["supplier", "Line / Supplier", options(scopedShipments.map((shipment) => shipment.line))], ["origin", "Origin", options(scopedShipments.map((shipment) => shipment.pol))], ["destination", "Destination", options(scopedShipments.map((shipment) => shipment.pod))], ["status", "Task Status", operationStatuses], ["priority", "Priority", operationPriorities], ["assigned", "Assigned To", options(rows.map((row) => row.task.assignedTo))]].map(([key, label, values]) => <FormField key={key} label={label}><select value={filters[key]} onChange={(event) => updateFilter(key, event.target.value)}><option value="">All</option>{values.map((value) => <option key={value}>{value}</option>)}</select></FormField>)}
       <FormField label="From"><input type="date" value={filters.from} onChange={(event) => updateFilter("from", event.target.value)} /></FormField><FormField label="To"><input type="date" value={filters.to} onChange={(event) => updateFilter("to", event.target.value)} /></FormField>
-      <button className="ghostBtn" type="button" onClick={() => { setFilters(Object.fromEntries(Object.keys(filters).map((key) => [key, ""]))); setView("all"); }}>Clear / All Tasks</button>
+      <button className="ghostBtn" type="button" onClick={() => { setFilters(Object.fromEntries(Object.keys(filters).map((key) => [key, ""]))); setView("all"); setMonth(""); setFileId(""); }}>Clear / All Tasks</button>
     </div>
     <div className="operationFileBar">
-      {!single && <FormField label="Shipment File"><select value={fileId} onChange={(event) => { setFileId(event.target.value); setView("all"); }}><option value="">All Files</option>{shipments.map((shipment) => <option key={shipment.id} value={shipment.id}>{shipment.id} / {shipment.bookingNo || "-"} / {shipment.customer}</option>)}</select></FormField>}
+      {!single && <FormField label="Shipment File"><select value={fileId} onChange={(event) => { setFileId(event.target.value); setView("all"); }}><option value="">All Files</option>{scopedShipments.map((shipment) => <option key={shipment.id} value={shipment.id}>{shipment.id} / {shipment.bookingNo || "-"} / {shipment.customer}</option>)}</select></FormField>}
       {current && <><b>{current.id} / {operationProgress(current).percent}%</b><progress max="100" value={operationProgress(current).percent} />
         {canEdit && <div className="actions"><button type="button" className="ghostBtn" onClick={() => { if (confirm("Generate missing checklist tasks for this file? Existing tasks will stay unchanged.")) onGenerate(current.id); }}>Generate Checklist</button><button type="button" className="ghostBtn" onClick={() => setEditing({ shipment: current, task: { status: "Pending", priority: "Normal" } })}>Add Task</button><button type="button" className="ghostBtn" onClick={() => setDeadlineFile(current)}>Deadlines</button><button type="button" className="ghostBtn" onClick={() => {
           if (!current.operationClosed && (current.tasks || []).some((task) => !operationDone(task)) && !confirm("This file has incomplete tasks. Close operation anyway?")) return;
