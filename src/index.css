@@ -2006,6 +2006,21 @@ button:disabled {
   background: rgba(239, 68, 68, 0.22);
 }
 
+.mobileAppHeader, .mobileBottomNav { display: none; }
+.mobileFilterDisclosure > summary, .financeFileDisclosure > summary, .financeExportDisclosure > summary { display: none; }
+body:has(dialog:modal) { overflow: hidden; }
+.financeDrawer { width: min(720px, 100%); max-width: 100%; }
+.financeFileDisclosure .financeFileList { max-height: clamp(180px, calc(100dvh - 430px), 600px); }
+.mobileMenuDialog { position: fixed; inset: auto 0 0; margin: 0 auto; width: min(520px, 100%); max-height: 88dvh; padding: 18px; border: 1px solid #47616a; border-radius: 8px 8px 0 0; background: #12252d; color: #e1eef0; }
+.mobileMenuDialog::backdrop { background: #000b; }
+.mobileMenuDialog > header, .mobileMenuDialog footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mobileMenuDialog h2 { font-size: 20px; margin: 0; }
+.mobileMenuDialog nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 16px 0; }
+.mobileMenuDialog nav button { text-align: left; min-height: 48px; border-radius: 5px; background: #1c343d; color: #e1eef0; padding: 10px; overflow-wrap: anywhere; }
+.mobileMenuDialog nav button.active { background: #21503f; color: #beffe0; }
+.mobileMenuDialog footer { border-top: 1px solid #3b5661; padding: 12px 0 max(4px, env(safe-area-inset-bottom)); }
+.mobileMenuDialog footer small { max-width: 70%; overflow-wrap: anywhere; }
+
 @media (max-width: 1100px) {
   .filtersGrid {
     grid-template-columns: 1fr;
@@ -2020,4 +2035,117 @@ button:disabled {
     flex-direction: column;
     gap: 10px;
   }
+}
+
+@media (max-width: 1100px) {
+  .shell { display: block; }
+  .shell > .sidebar { display: none; }
+  .shell > .main { padding: 14px 14px calc(90px + env(safe-area-inset-bottom)); min-width: 0; overflow-x: clip; }
+  .mobileAppHeader { display: flex; position: sticky; top: 0; z-index: 40; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: max(8px, env(safe-area-inset-top)) 14px 8px; background: #10242b; border-bottom: 1px solid #37545d; }
+  .mobileAppHeader > div { display: grid; gap: 3px; min-width: 0; }
+  .mobileAppHeader strong { font-size: 16px; color: #c4f6df; }
+  .mobileAppHeader span { font-size: 13px; color: #bbd1d5; overflow-wrap: anywhere; }
+  .mobileMenuButton { width: 44px; height: 44px; padding: 0; background: #25404a; color: #e3f3f4; border-radius: 6px; font-size: 23px; flex-shrink: 0; }
+  .mobileBottomNav { position: fixed; inset: auto 0 0; z-index: 50; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 5px 6px max(5px, env(safe-area-inset-bottom)); background: #10242b; border-top: 1px solid #37545d; }
+  .mobileBottomNav button { display: grid; place-content: center; gap: 4px; min-width: 0; min-height: 56px; padding: 5px 2px; background: none; color: #aec3ca; border-radius: 5px; border-top: 2px solid transparent; }
+  .mobileBottomNav button.active { background: #1b3c33; border-top-color: #70d8ab; color: #b9ffdd; }
+  .mobileBottomNav button > span { font-size: 21px; line-height: 22px; }
+  .mobileBottomNav small { font-size: 11px; font-weight: 600; overflow-wrap: anywhere; }
+  .shell .hero { display: flex; flex-direction: row; flex-wrap: wrap; gap: 10px; padding: 0 0 14px; margin-bottom: 16px; border: 0; border-bottom: 1px solid #37545d; border-radius: 0; background: none; box-shadow: none; }
+  .shell .hero > div:first-child { display: none; }
+  .shell .globalSearchBox { width: 100%; min-width: 0; flex: 1 0 100%; }
+  .shell .hero button { min-height: 44px; border-radius: 6px; padding: 10px 12px; font-size: 13px; box-shadow: none; }
+  .shell .hero > button { margin-left: auto; }
+  .shell .panel { min-width: 0; }
+  .filtersGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tableWrap { max-width: 100%; overscroll-behavior-x: contain; }
+}
+
+@media (max-width: 760px) {
+  input, select, textarea { font-size: 16px; min-width: 0; max-width: 100%; }
+  input:not([type=checkbox]):not([type=radio]), select { min-height: 44px; }
+  button, .ghostBtn, .saveBtn { min-height: 44px; }
+  button { overflow-wrap: anywhere; }
+  label, .formField, .formGroup { min-width: 0; }
+  .panel { padding: 14px; border-radius: 8px; }
+  .panelHead { gap: 10px; align-items: stretch; }
+  .panelHead h2, .operationCenter h2 { font-size: 20px; margin: 0; }
+  .panelHead .actions { width: 100%; }
+  .actions { flex-wrap: wrap; }
+  .actions > button { max-width: 100%; }
+  .mobileFilterDisclosure { border-block: 1px solid #37545d; margin-top: 12px; }
+  .mobileFilterDisclosure > summary, .financeFileDisclosure > summary { display: list-item; cursor: pointer; padding: 14px 4px; min-height: 48px; font-size: 14px; font-weight: 700; color: #b9e6df; }
+  .mobileFilterDisclosure[open] > summary { border-bottom: 1px solid #37545d; }
+  .filtersGrid, .operationToolbar, .reportControlBar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .filtersGrid > :first-child, .operationToolbar > :first-child { grid-column: 1 / -1; }
+  .operationToolbar { padding-block: 14px; }
+  .mobileFilterDisclosure .reportControlBar { padding-block: 14px; }
+  .workspaceBar { margin-top: 12px; gap: 10px; min-width: 0; }
+  .workspaceBar .segmented, .workspaceBar .savedViews, .financeFileTabs, .reportViewNav { width: 100%; min-width: 0; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; }
+  .workspaceBar .segmented button, .workspaceBar .savedViews button, .financeFileTabs button, .reportViewNav button { flex: 0 0 auto; white-space: nowrap; border-radius: 5px; }
+  .workspaceBar .segmented { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .workspaceBar .segmented button { padding: 8px 3px; font-size: 12px; }
+  .workspaceBar .savedViews, .financeFileTabs, .reportViewNav { scrollbar-width: none; }
+  .mobileOpsList { margin-top: 12px; gap: 12px; }
+  .mobileOpsCard { margin: 0; border-radius: 6px; background: #142b34; min-width: 0; overflow-wrap: anywhere; }
+  .mobileOpsCard > span:first-child { font-size: 13px; color: #92cdd4; }
+  .mobileOpsCard > b { font-size: 17px; }
+  .mobileOpsCard > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .mobileOpsCard > .paymentBadge { justify-self: start; }
+  .financePreviewShell { padding: 12px; }
+  .shell .financePreviewShell { padding: 0; }
+  .shell .main > main { padding-inline: 0 !important; }
+  .financePreviewBar { flex-wrap: wrap; }
+  .financeManagement { gap: 14px; }
+  .financeManagement > .panelHead .smallText { display: none; }
+  .financeExportDisclosure { width: 100%; }
+  .financeExportDisclosure > summary { display: list-item; cursor: pointer; min-height: 44px; padding: 12px 4px; color: #b9e6df; font-size: 13px; }
+  .financeExportDisclosure .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .financeWorkbench { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .financeManagement .financeShipmentPicker { position: static; border-right: 0; padding: 0 0 10px; max-height: none; }
+  .financeFileDisclosure { width: 100%; }
+  .financeFileDisclosure > summary { border: 1px solid #4c746e; border-radius: 6px; padding: 12px; background: #173c35; }
+  .financeFileDisclosure > summary span { display: block; padding-top: 6px; color: #afccc4; font-size: 12px; }
+  .financeFileDisclosure[open] > summary { margin-bottom: 14px; }
+  .financeManagement .financePickerFilters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .financeFileList { max-height: 280px; }
+  .financeFileDisclosure .financeFileList { max-height: 280px; }
+  .financeFileHead h3 { overflow-wrap: anywhere; }
+  .financeGlobalActions, .financeFileCommands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .financeGlobalActions button, .financeFileCommands button { padding: 10px 8px; font-size: 12px; }
+  .financeFileWorkspace .financeMetrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .financeFileWorkspace .financeMetric { padding: 12px 8px; }
+  .financeFileWorkspace .financeMetric b { font-size: 19px; }
+  .financeDrawerBody { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  .financeDrawerBody .actions > button { flex: 1; }
+  .mobileRecordTable, .mobileRecordTable tbody { display: block; width: 100%; }
+  .mobileRecordTable thead { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .mobileRecordTable tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; padding: 12px; margin-bottom: 12px; border: 1px solid #37545d; border-radius: 6px; background: #142b34; }
+  .mobileRecordTable td { display: block; min-width: 0; white-space: normal; overflow-wrap: anywhere; padding: 7px 0; border: 0; font-size: 14px; }
+  .mobileRecordTable td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 5px; font-size: 11px; font-weight: 500; color: #a7c0c8; }
+  .mobileRecordTable td[data-label=Invoice], .mobileRecordTable td[data-label=Party], .mobileRecordTable td[data-label=Action], .mobileRecordTable td[colspan] { grid-column: 1 / -1; }
+  .mobileRecordTable td[data-label=Task], .mobileRecordTable td[data-label="Customer / Route"] { grid-column: 1 / -1; }
+  .operationTable.mobileRecordTable td:first-child { min-width: 0; max-width: none; }
+  .operationTaskActions { max-width: none; }
+  .operationTaskActions button { min-height: 44px; }
+  .mobileRecordTable td[data-label=Action] { border-top: 1px solid #37545d; margin-top: 7px; padding-top: 10px; }
+  .financeFileWorkspace .mobileRecordTable td .actions { min-width: 0; }
+  .financeFileWorkspace .mobileRecordTable td button { min-height: 44px; padding: 10px 12px; font-size: 13px; }
+  .reportBalanceStrip > div { padding: 12px; }
+  .reportTableWrap .mobileRecordTable td:first-child { grid-column: 1 / -1; }
+  .reportTableWrap .mobileRecordTable td { text-align: left; }
+  .reportBalanceStrip strong { font-size: 21px; }
+  .operationMetrics, .stats, .compactMetrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .operationMetrics button { padding: 12px; }
+  .operationFileBar > label { min-width: 0; width: 100%; }
+  .detailHero, .detailGrid, .detailMeta, .formGrid, .twoCols { min-width: 0; }
+  .detailHero h2, .detailHero h1 { font-size: 23px; overflow-wrap: anywhere; }
+  .mobileDemoFile { position: fixed; inset: 15% 12px auto; width: auto; background: #15362e; color: #e0f3ed; padding: 18px; border: 1px solid #6ea38b; border-radius: 6px; z-index: 60; }
+}
+
+@media (max-width: 360px) {
+  .mobileBottomNav small { font-size: 10px; white-space: nowrap; overflow-wrap: normal; }
+  .filtersGrid, .operationToolbar, .reportControlBar { grid-template-columns: minmax(0, 1fr); }
+  .shell > .main { padding-inline: 8px; }
+  .panel { padding: 10px; }
 }

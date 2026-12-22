@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useSmallScreen } from "../utils/responsive";
 import { moveShipmentColumn, normalizeShipmentColumns, shipmentColumns } from "../utils/shipmentColumns";
 import { CustomerSelect, FormField, PortSelect } from "../components/freightComponents";
 import { calcNetProfit, calcSalesUsd, calcTotalCostUsd, getDaysLeft, getMissingDocumentTypes, getPaymentSummary, getShipmentBillableQty, getShipmentCalendarEvents, getShipmentHealth, getShipmentLoadDescription, getShipmentPaymentStatus, getShipmentUnitLabel, money } from "../utils/freight";
@@ -29,7 +30,9 @@ function getSortValue(shipment, key, activeFxRate) {
 
 export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery, shipmentFilters, customers, updateShipmentFilter, suppliers, setLineFilter, ports, canSeeFinance, role, filtered, openShipmentDetails, activeFxRate, deleteShipment, bulkUpdateShipments }) {
   const [sortConfig, setSortConfig] = useState({ key: "entryDate", direction: "desc" });
-  const [viewMode, setViewMode] = useState("table");
+  const [viewMode, setViewMode] = useState("auto");
+  const smallScreen = useSmallScreen();
+  const effectiveViewMode = viewMode === "auto" ? smallScreen ? "mobile" : "table" : viewMode;
   const [savedView, setSavedView] = useState("all");
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkStatus, setBulkStatus] = useState("Booked");
@@ -128,12 +131,12 @@ export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery,
                 <p>Search and filter all shipment records.</p>
               </div>
               <div className="actions">
-                {viewMode === "table" && <button className="ghostBtn" type="button" aria-expanded={columnsOpen} aria-controls="shipment-column-settings" onClick={() => setColumnsOpen((previous) => !previous)}>Columns</button>}
+                {effectiveViewMode === "table" && <button className="ghostBtn" type="button" aria-expanded={columnsOpen} aria-controls="shipment-column-settings" onClick={() => setColumnsOpen((previous) => !previous)}>Columns</button>}
                 <button className="ghostBtn" onClick={resetShipmentFilters}>Clear Filters</button>
               </div>
             </div>
 
-            {columnsOpen && viewMode === "table" && <section id="shipment-column-settings" className="shipmentColumnSettings">
+            {columnsOpen && effectiveViewMode === "table" && <section id="shipment-column-settings" className="shipmentColumnSettings">
               <div className="panelHead"><h3>Table Columns</h3><div className="actions">
                 <button type="button" className="ghostBtn" onClick={() => saveColumns(normalizeShipmentColumns(null))}>Restore Defaults</button>
                 <button type="button" className="ghostBtn" onClick={() => setColumnsOpen(false)}>Done</button>
@@ -155,7 +158,7 @@ export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery,
               </ol>
               {columnSaveError && <p role="alert">{columnSaveError}</p>}
             </section>}
-            <div className="filtersGrid">
+            <details className="mobileFilterDisclosure" open={!smallScreen || undefined}><summary>Search & Filters</summary><div className="filtersGrid">
               <FormField label="Search"><input placeholder="Shipment, customer, vessel..." value={query} onChange={(e) => setQuery(e.target.value)} /></FormField>
               <FormField label="Customer"><CustomerSelect value={shipmentFilters.customer} customers={[{ id: "all", name: "all" }, ...customers]} onChange={(value) => updateShipmentFilter("customer", value)} /></FormField>
               <FormField label="Company / Line"><select value={shipmentFilters.line} onChange={(e) => { updateShipmentFilter("line", e.target.value); setLineFilter(e.target.value); }}><option value="all">All Lines</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.name}>{supplier.name}</option>)}</select></FormField>
@@ -167,10 +170,11 @@ export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery,
               <FormField label="Payment"><select value={shipmentFilters.paymentStatus} onChange={(e) => updateShipmentFilter("paymentStatus", e.target.value)}><option value="all">All Payments</option><option value="Unpaid">Unpaid</option><option value="Partially Paid">Partially Paid</option><option value="Fully Paid">Fully Paid</option></select></FormField>
             </div>
 
+            </details>
             <div className="workspaceBar">
               <div className="segmented">
                 {["table", "kanban", "calendar", "mobile"].map((mode) => (
-                  <button key={mode} className={viewMode === mode ? "active" : ""} type="button" onClick={() => setViewMode(mode)}>{mode}</button>
+                  <button key={mode} className={effectiveViewMode === mode ? "active" : ""} type="button" onClick={() => setViewMode(mode)}>{mode}</button>
                 ))}
               </div>
               <div className="savedViews">
@@ -188,7 +192,7 @@ export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery,
               )}
             </div>
 
-            {viewMode === "table" && <div className="tableWrap">
+            {effectiveViewMode === "table" && <div className="tableWrap">
               <table>
                 <thead><tr>
                   {role === "admin" && <th>Select</th>}
@@ -208,7 +212,7 @@ export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery,
               </table>
             </div>}
 
-            {viewMode === "kanban" && (
+            {effectiveViewMode === "kanban" && (
               <div className="kanbanBoard">
                 {kanbanStatuses.map((status) => (
                   <div className="kanbanColumn" key={status}>
@@ -226,7 +230,7 @@ export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery,
               </div>
             )}
 
-            {viewMode === "calendar" && (
+            {effectiveViewMode === "calendar" && (
               <div className="calendarList">
                 {calendarEvents.map((event) => (
                   <button className="calendarEvent" key={event.id} type="button" onClick={() => openShipmentDetails(event.shipment)}>
@@ -239,14 +243,17 @@ export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery,
               </div>
             )}
 
-            {viewMode === "mobile" && (
+            {effectiveViewMode === "mobile" && (
               <div className="mobileOpsList">
+                {!sortedShipments.length && <div className="emptyState">No shipments found.</div>}
                 {sortedShipments.map((shipment) => (
                   <button className="mobileOpsCard" key={shipment.id} type="button" onClick={() => openShipmentDetails(shipment)}>
                     <span>{shipment.id}</span>
                     <b>{shipment.customer || "No customer"}</b>
+                    <small>Booking: {shipment.bookingNo || "Not set"} / {shipment.line || "No carrier"}</small>
                     <small>{shipment.pol} - {shipment.pod} | ETA {shipment.eta || "Not set"}</small>
                     <div>{renderHealth(shipment)} <span className="badge">{shipment.status}</span></div>
+                    <span className="paymentBadge">{getShipmentPaymentStatus(shipment, activeFxRate)}</span>
                   </button>
                 ))}
               </div>

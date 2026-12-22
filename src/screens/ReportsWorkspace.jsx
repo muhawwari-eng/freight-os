@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useSmallScreen } from "../utils/responsive";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -11,6 +12,7 @@ const money = (value) => new Intl.NumberFormat("en-US", { minimumFractionDigits:
 const safeCell = (value) => typeof value === "string" && /^[=+@-]/.test(value) ? "'" + value : value;
 
 export function ReportsWorkspace(props) {
+  const smallScreen = useSmallScreen();
   const { shipments, customers, suppliers, activeFxRate, canSeeFinance, reportFromDate: from, reportToDate: to, setReportFromDate, setReportToDate, openShipmentDetails } = props;
   const [section, setSection] = useState("accounts");
   const [side, setSide] = useState("Customer");
@@ -69,7 +71,7 @@ export function ReportsWorkspace(props) {
     </nav>
     {section === "other" ? <ReportsScreen {...props} hideStatements /> : <section className="panel reportsWorkspace">
       <div className="panelHead"><h2>Accounts & Balances</h2><div className="actions"><button type="button" className="ghostBtn" disabled={!rows.length || invalid} onClick={() => exportReport("xlsx")}>Export Excel</button><button type="button" className="ghostBtn" disabled={!rows.length || invalid} onClick={() => exportReport("pdf")}>Export PDF</button></div></div>
-      <div className="reportControlBar">
+      <details className="mobileFilterDisclosure" open={!smallScreen || undefined}><summary>Filters / {from || "All Dates"}{to ? " - " + to : ""}</summary><div className="reportControlBar">
         <FormField label="Account Type"><select value={side} onChange={(event) => { setSide(event.target.value); setParty(""); setQuery(""); }}><option value="Customer">Customers / Receivables</option><option value="Supplier">Suppliers / Payables</option></select></FormField>
         <FormField label="Account"><select value={party} onChange={(event) => { setParty(event.target.value); setQuery(""); }}><option value="">All Accounts</option>{options.map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></FormField>
         <FormField label="Account Search"><input value={query} onChange={(event) => setQuery(event.target.value)} /></FormField>
@@ -77,14 +79,14 @@ export function ReportsWorkspace(props) {
         <FormField label="To"><input type="date" value={to} onChange={(event) => setReportToDate(event.target.value)} /></FormField>
         <button type="button" className="ghostBtn" onClick={() => { setReportFromDate(""); setReportToDate(""); setQuery(""); setParty(""); setOpenOnly(false); }}>Clear Filters</button>
         <label className="reportCheck"><input type="checkbox" checked={openOnly} onChange={(event) => setOpenOnly(event.target.checked)} /> Non-zero Balances</label>
-      </div>
+      </div></details>
       {invalid && <p role="alert">From date must be before or equal to To date.</p>}
       <div className="reportSectionHead"><h3>{title}</h3><span>{rows.length} entries / USD</span></div>
       {!invalid && <div className="reportBalanceStrip">{metrics.map(([label, value]) => <div key={label}><small>{label}</small><strong>{money(value)}</strong></div>)}</div>}
       {report.undated > 0 && <p className="reportDateWarning">{report.undated} undated movements{from || to ? " excluded from dated balances" : ""}.</p>}
       {party && <button type="button" className="linkBtn" onClick={() => { setParty(""); setQuery(""); }}>Back to Account Balances</button>}
-      <div className="tableWrap reportTableWrap"><table><thead><tr>{columns.map(([key, label, numeric]) => <th className={numeric ? "reportNumber" : ""} key={key}>{label}</th>)}</tr></thead><tbody>
-        {rows.map((row) => <tr key={row.id}>{columns.map(([key, , numeric], index) => <td key={key} className={numeric ? "reportNumber" : ""}>
+      <div className="tableWrap reportTableWrap"><table className="mobileRecordTable"><thead><tr>{columns.map(([key, label, numeric]) => <th className={numeric ? "reportNumber" : ""} key={key}>{label}</th>)}</tr></thead><tbody>
+        {rows.map((row) => <tr key={row.id}>{columns.map(([key, label, numeric], index) => <td data-label={label} key={key} className={numeric ? "reportNumber" : ""}>
           {index === 0 && !party ? <button type="button" className="linkBtn" onClick={() => { setParty(row.id); setQuery(""); }}>{row.party}</button>
             : key === "file" && row.shipment ? <button type="button" className="linkBtn" onClick={() => openShipmentDetails(row.shipment)}>{row.file}</button>
             : numeric ? money(row[key]) : row[key] || "-"}

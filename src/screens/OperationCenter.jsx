@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useSmallScreen } from "../utils/responsive";
 import { FormField } from "../components/freightComponents";
 import { compareOperationFiles, operationFilesForMonth, operationDay, operationDeadlineFields, operationDone, operationPriorities, operationProgress, operationStatus, operationStatuses, taskDeadline, taskIndicators, waitingParties } from "../utils/operations";
 
@@ -50,6 +51,7 @@ function DeadlineEditor({ shipment, onSave, onClose }) {
 }
 
 export function OperationCenter({ shipments, canEdit, onTaskSave, onGenerate, onShipmentSave, onMove, onOpenShipment, onCheckReminders, onReadAlert, single = false }) {
+  const smallScreen = useSmallScreen();
   const [now, setNow] = useState(Date.now);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(timer); }, []);
   const reminderCheck = useRef(onCheckReminders);
@@ -103,13 +105,14 @@ export function OperationCenter({ shipments, canEdit, onTaskSave, onGenerate, on
     <div className="panelHead"><h2>{single ? "Shipment Operation" : "Operation Center"}</h2><div className="actions"><span className="badge">Europe/Istanbul</span>{canEdit && <button type="button" className="ghostBtn" onClick={onCheckReminders}>Check Reminders ({alerts.length})</button>}</div></div>
     {alerts.length > 0 && <details><summary>Unread Operation Reminders ({alerts.length})</summary>{alerts.map((alert) => <div className="transportLine" key={alert.shipment.id + alert.id}><button type="button" className="linkBtn" onClick={() => { setFileId(alert.shipment.id); setView("all"); }}>{alert.shipment.bookingNo || alert.shipment.id} / {alert.title} / {alert.taskTitle}</button>{canEdit && <button className="ghostBtn" type="button" onClick={() => onReadAlert(alert.shipment.id, alert.id)}>Mark Read</button>}</div>)}</details>}
     <div className="operationMetrics">{metrics.map(([key, label, count]) => <button type="button" key={key} aria-pressed={view === key} className={view === key ? "active" : ""} onClick={() => { setView(key); if (!single) setFileId(""); }}><span>{label}</span><b>{count}</b></button>)}</div>
-    <div className="operationToolbar">
+    <details className="mobileFilterDisclosure" open={!smallScreen || undefined}><summary>Search & Filters</summary><div className="operationToolbar">
       {!single && <FormField label="Shipment Entry Month"><input type="month" value={month} onChange={(event) => { setMonth(event.target.value); setFileId(""); }} /></FormField>}
       <FormField label="Search / Booking"><input value={filters.query} onChange={(event) => updateFilter("query", event.target.value)} /></FormField>
       {[["customer", "Customer", options(scopedShipments.map((shipment) => shipment.customer))], ["type", "Transport", options(scopedShipments.map((shipment) => shipment.cargoType))], ["supplier", "Line / Supplier", options(scopedShipments.map((shipment) => shipment.line))], ["origin", "Origin", options(scopedShipments.map((shipment) => shipment.pol))], ["destination", "Destination", options(scopedShipments.map((shipment) => shipment.pod))], ["status", "Task Status", operationStatuses], ["priority", "Priority", operationPriorities], ["assigned", "Assigned To", options(rows.map((row) => row.task.assignedTo))]].map(([key, label, values]) => <FormField key={key} label={label}><select value={filters[key]} onChange={(event) => updateFilter(key, event.target.value)}><option value="">All</option>{values.map((value) => <option key={value}>{value}</option>)}</select></FormField>)}
       <FormField label="From"><input type="date" value={filters.from} onChange={(event) => updateFilter("from", event.target.value)} /></FormField><FormField label="To"><input type="date" value={filters.to} onChange={(event) => updateFilter("to", event.target.value)} /></FormField>
       <button className="ghostBtn" type="button" onClick={() => { setFilters(Object.fromEntries(Object.keys(filters).map((key) => [key, ""]))); setView("all"); setMonth(""); setFileId(""); }}>Clear / All Tasks</button>
     </div>
+    </details>
     <div className="operationFileBar">
       {!single && <FormField label="Shipment File"><select value={fileId} onChange={(event) => { setFileId(event.target.value); setView("all"); }}><option value="">All Files</option>{scopedShipments.map((shipment) => <option key={shipment.id} value={shipment.id}>{shipment.id} / {shipment.bookingNo || "-"} / {shipment.customer}</option>)}</select></FormField>}
       {current && <><b>{current.id} / {operationProgress(current).percent}%</b><progress max="100" value={operationProgress(current).percent} />
@@ -127,15 +130,15 @@ export function OperationCenter({ shipments, canEdit, onTaskSave, onGenerate, on
         return <tr key={shipment.id}><td><button type="button" className="linkBtn" onClick={() => { setFileId(shipment.id); setView("all"); }}>{shipment.id} / {shipment.bookingNo || "-"}</button></td><td>{shipment.customer}</td><td><progress max="100" value={progress.percent} /> {progress.percent}%</td><td>{next?.task.title || (progress.total ? "All tasks completed" : "Checklist not generated")}</td><td>{rows.filter((row) => row.shipment.id === shipment.id && row.missing).length} missing</td></tr>;
       })}</tbody>
     </table></div></details>}
-    <div className="tableWrap"><table className="operationTable"><thead><tr>{["Task", "File / Booking", "Customer / Route", "Deadline", "Priority", "Status", "Follow-up", "Actions"].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>
+    <div className="tableWrap"><table className="operationTable mobileRecordTable"><thead><tr>{["Task", "File / Booking", "Customer / Route", "Deadline", "Priority", "Status", "Follow-up", "Actions"].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>
       {filtered.map((row) => <tr key={row.shipment.id + row.task.id} className={row.overdue ? "operationOverdue" : row.soon ? "operationSoon" : ""}>
-        <td><b>{row.task.title}</b>{row.task.note && <small>{row.task.note}</small>}{row.missing && <small className="operationWarning">Deadline required</small>}</td>
-        <td><button className="linkBtn" type="button" onClick={() => onOpenShipment?.(row.shipment)}>{row.shipment.id}</button><small>{row.shipment.bookingNo}</small></td>
-        <td>{row.shipment.customer}<small>{row.shipment.pol} - {row.shipment.pod}</small></td>
-        <td>{Number.isFinite(row.due) ? new Date(row.due).toLocaleString("en-GB", { timeZone: "Europe/Istanbul" }) : "No deadline"}{row.overdue && <small className="operationWarning">Overdue</small>}</td>
-        <td>{row.task.priority || "Normal"}</td><td><span className={"operationStatus status" + operationStatus(row.task).replaceAll(" ", "")}>{operationStatus(row.task)}</span></td>
-        <td>{row.task.waitingFor || "-"}<small>{row.task.nextFollowUp || ""}</small>{row.followUpDue && <small className="operationWarning">Follow up now</small>}</td>
-        <td>{canEdit && <div className="operationTaskActions">
+        <td data-label="Task"><b>{row.task.title}</b>{row.task.note && <small>{row.task.note}</small>}{row.missing && <small className="operationWarning">Deadline required</small>}</td>
+        <td data-label="File / Booking"><button className="linkBtn" type="button" onClick={() => onOpenShipment?.(row.shipment)}>{row.shipment.id}</button><small>{row.shipment.bookingNo}</small></td>
+        <td data-label="Customer / Route">{row.shipment.customer}<small>{row.shipment.pol} - {row.shipment.pod}</small></td>
+        <td data-label="Deadline">{Number.isFinite(row.due) ? new Date(row.due).toLocaleString("en-GB", { timeZone: "Europe/Istanbul" }) : "No deadline"}{row.overdue && <small className="operationWarning">Overdue</small>}</td>
+        <td data-label="Priority">{row.task.priority || "Normal"}</td><td data-label="Status"><span className={"operationStatus status" + operationStatus(row.task).replaceAll(" ", "")}>{operationStatus(row.task)}</span></td>
+        <td data-label="Follow-up">{row.task.waitingFor || "-"}<small>{row.task.nextFollowUp || ""}</small>{row.followUpDue && <small className="operationWarning">Follow up now</small>}</td>
+        <td data-label="Action">{canEdit && <div className="operationTaskActions">
           <button type="button" className="ghostBtn" onClick={() => setEditing(row)}>Edit / Note</button>
           {!operationDone(row.task) && <button type="button" className="saveBtn" onClick={() => taskChange(row, { status: "Completed" })}>Complete</button>}
           {operationStatus(row.task) === "Waiting for Reply" && <button type="button" className="ghostBtn" onClick={() => taskChange(row, { status: "In Progress", waitingFor: "", nextFollowUp: "" })}>Reply Received</button>}

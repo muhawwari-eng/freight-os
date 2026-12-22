@@ -42,4 +42,4 @@ export function Preview() {
   </main>;
 }
 
-if (import.meta.env.DEV) createRoot(document.getElementById("root")).render(<React.StrictMode><Preview /></React.StrictMode>);
+if (import.meta.env.DEV && document.getElementById("root")?.dataset.preview !== "mobile") createRoot(document.getElementById("root")).render(<React.StrictMode><Preview /></React.StrictMode>);

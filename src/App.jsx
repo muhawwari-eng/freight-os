@@ -25,6 +25,7 @@ import { SuppliersScreen } from "./screens/SuppliersScreen";
 import { PortsScreen } from "./screens/PortsScreen";
 import { ReportsWorkspace as ReportsScreen } from "./screens/ReportsWorkspace";
 import { SettingsScreen } from "./screens/SettingsScreen";
+import { MobileNavigation } from "./components/MobileNavigation";
 import { OperationCenter } from "./screens/OperationCenter";
 import { generateOperationChecklist, operationDone, operationReminderCandidates, operationStatus, taskDeadline } from "./utils/operations";
 import { PresentationScreen, PresentationSetup } from "./screens/PresentationMode";
@@ -3220,6 +3221,7 @@ function importLocalBackup(event) {
 
   return (
     <div className="shell">
+      <MobileNavigation tab={tab} onNavigate={setTab} canSeeFinance={canSeeFinance} canEditCore={canEditCore} role={role} onSignOut={signOut} saveStatus={saveStatus} />
       <aside className="sidebar">
         <div className="brand">
           <div className="brandIcon">⚓</div>

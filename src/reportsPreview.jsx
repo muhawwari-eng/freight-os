@@ -31,4 +31,4 @@ export function ReportsPreview() {
     {file && <section className="mt"><h3>{file.id} / {file.bookingNo}</h3><button type="button" onClick={() => setFile(null)}>Close</button></section>}
   </main>;
 }
-if (import.meta.env.DEV) createRoot(document.getElementById("root")).render(<React.StrictMode><ReportsPreview /></React.StrictMode>);
+if (import.meta.env.DEV && document.getElementById("root")?.dataset.preview !== "mobile") createRoot(document.getElementById("root")).render(<React.StrictMode><ReportsPreview /></React.StrictMode>);
