@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 import { useMemo, useState } from "react";
 import { Card, CustomerSelect, FormField, SupplierSelect } from "../components/freightComponents";
 import { calcNetProfit, calcSalesUsd, calcTotalCostUsd, getDateRangeLabel, getPayments, getShipmentFinancialLedger, getShipmentPaymentStatus, getShipmentReportDate, isDateInRange, money, paymentAmountUsd } from "../utils/freight";
@@ -7,15 +8,18 @@ function ReportTable({ columns, rows, emptyText, onRowClick }) {
     <div className="tableWrap reportTableWrap">
       <table>
         <thead>
-          <tr>{columns.map((column) => <th key={column.key}>{column.label}</th>)}</tr>
+          <tr>{columns.map((column) => <th key={column.key}>{t(column.label)}</th>)}</tr>
         </thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.id} onClick={() => onRowClick?.(row)}>
-              {columns.map((column) => <td key={column.key}>{column.render ? column.render(row) : row[column.key]}</td>)}
+              {columns.map((column) => {
+                const value = column.render ? column.render(row) : row[column.key];
+                return <td key={column.key}>{["flow", "category", "type", "status"].includes(column.key) ? t(value) : value}</td>;
+              })}
             </tr>
           ))}
-          {rows.length === 0 && <tr><td colSpan={columns.length}>{emptyText}</td></tr>}
+          {rows.length === 0 && <tr><td colSpan={columns.length}>{t(emptyText)}</td></tr>}
         </tbody>
       </table>
     </div>
@@ -26,7 +30,7 @@ function ReportSection({ title, children, actions }) {
   return (
     <div className="reportSection">
       <div className="reportSectionHead">
-        <h3>{title}</h3>
+        <h3>{t(title)}</h3>
         {actions && <div className="actions">{actions}</div>}
       </div>
       {children}
@@ -121,7 +125,7 @@ export function ReportsScreen({ hideStatements = false, shipments, reportFromDat
     { key: "shipment", label: "Shipment", render: ({ shipment }) => shipment.id },
     { key: "customer", label: "Customer", render: ({ shipment }) => shipment.customer || "Not set" },
     { key: "route", label: "Route", render: ({ shipment }) => `${shipment.pol || ""} - ${shipment.pod || ""}` },
-    { key: "status", label: "Status", render: ({ shipment }) => <span className="badge">{shipment.status}</span> },
+    { key: "status", label: "Status", render: ({ shipment }) => <span className="badge">{t(shipment.status)}</span> },
     { key: "payment", label: "Payment", render: ({ shipment }) => getShipmentPaymentStatus(shipment, activeFxRate) },
   ];
 
@@ -136,29 +140,29 @@ export function ReportsScreen({ hideStatements = false, shipments, reportFromDat
     <section className="panel reportsWorkspace">
       <div className="reportsHeader">
         <div>
-          <h2>Reports Center</h2>
+          <h2>{t("Reports Center")}</h2>
           <p>{rangeLabel}</p>
         </div>
         <div className="reportsFilters">
-          <FormField label="From"><input type="date" value={reportFromDate} onChange={(event) => setReportFromDate(event.target.value)} /></FormField>
-          <FormField label="To"><input type="date" value={reportToDate} onChange={(event) => setReportToDate(event.target.value)} /></FormField>
-          <button className="ghostBtn" onClick={() => { setReportFromDate(""); setReportToDate(""); }}>All Dates</button>
+          <FormField label={t("From")}><input type="date" value={reportFromDate} onChange={(event) => setReportFromDate(event.target.value)} /></FormField>
+          <FormField label={t("To")}><input type="date" value={reportToDate} onChange={(event) => setReportToDate(event.target.value)} /></FormField>
+          <button className="ghostBtn" onClick={() => { setReportFromDate(""); setReportToDate(""); }}>{t("All Dates")}</button>
         </div>
       </div>
 
       {canSeeFinance && !hideStatements && (
         <section className="stats compactStats">
-          <Card icon="$" title="Customer Balance" value={money(customerStatement.remainingUsd)} />
-          <Card icon="$" title="Supplier Payable" value={money(supplierStatement.remainingUsd)} />
-          <Card icon="!" title="Unpaid Invoices" value={unpaidRows.length} />
-          <Card icon="$" title="Net Profit" value={money(reportData.summary.netProfit)} />
+          <Card icon="$" title={t("Customer Balance")} value={money(customerStatement.remainingUsd)} />
+          <Card icon="$" title={t("Supplier Payable")} value={money(supplierStatement.remainingUsd)} />
+          <Card icon="!" title={t("Unpaid Invoices")} value={unpaidRows.length} />
+          <Card icon="$" title={t("Net Profit")} value={money(reportData.summary.netProfit)} />
         </section>
       )}
 
       <div className="reportTabs">
         {tabs.map((tab) => (
           <button key={tab.key} className={reportView === tab.key ? "active" : ""} onClick={() => setReportView(tab.key)}>
-            <span>{tab.label}</span>
+            <span>{t(tab.label)}</span>
             <b>{tab.count}</b>
           </button>
         ))}
@@ -166,18 +170,18 @@ export function ReportsScreen({ hideStatements = false, shipments, reportFromDat
 
       {reportView === "customer" && canSeeFinance && (
         <ReportSection
-          title="Customer Statement"
+          title={t("Customer Statement")}
           actions={<>
-            <FormField label="Customer"><CustomerSelect value={clientReportCustomer} customers={[{ id: "all", name: "all" }, ...(customerStatementOptions || customers)]} onChange={setClientReportCustomer} /></FormField>
-            <button className="saveBtn" onClick={exportClientReportExcel}>Excel</button>
-            <button className="ghostBtn" onClick={exportClientReportPdf}>PDF</button>
+            <FormField label={t("Customer")}><CustomerSelect value={clientReportCustomer} customers={[{ id: "all", name: "all" }, ...(customerStatementOptions || customers)]} onChange={setClientReportCustomer} /></FormField>
+            <button className="saveBtn" onClick={exportClientReportExcel}>{t("Excel")}</button>
+            <button className="ghostBtn" onClick={exportClientReportPdf}>{t("PDF")}</button>
           </>}
         >
           <section className="stats compactStats">
-            <Card icon="#" title="Shipments" value={customerStatement.shipments} />
-            <Card icon="$" title="Invoice Total" value={money(customerStatement.invoiceUsd)} />
-            <Card icon="$" title="Collected" value={money(customerStatement.collectedUsd)} />
-            <Card icon="$" title="Remaining" value={money(customerStatement.remainingUsd)} />
+            <Card icon="#" title={t("Shipments")} value={customerStatement.shipments} />
+            <Card icon="$" title={t("Invoice Total")} value={money(customerStatement.invoiceUsd)} />
+            <Card icon="$" title={t("Collected")} value={money(customerStatement.collectedUsd)} />
+            <Card icon="$" title={t("Remaining")} value={money(customerStatement.remainingUsd)} />
           </section>
           <ReportTable
             columns={[
@@ -188,7 +192,7 @@ export function ReportsScreen({ hideStatements = false, shipments, reportFromDat
               { key: "invoiceUsd", label: "Invoice", render: (row) => money(row.invoiceUsd) },
               { key: "collectedUsd", label: "Collected", render: (row) => money(row.collectedUsd) },
               { key: "remainingUsd", label: "Remaining", render: (row) => <b>{money(row.remainingUsd)}</b> },
-              { key: "status", label: "Status", render: (row) => <span className="badge">{row.status}</span> },
+              { key: "status", label: "Status", render: (row) => <span className="badge">{t(row.status)}</span> },
             ]}
             rows={customerStatement.rows}
             emptyText="No customer statement movement found."
@@ -199,18 +203,18 @@ export function ReportsScreen({ hideStatements = false, shipments, reportFromDat
 
       {reportView === "supplier" && canSeeFinance && (
         <ReportSection
-          title="Supplier Statement"
+          title={t("Supplier Statement")}
           actions={<>
-            <FormField label="Supplier"><SupplierSelect value={supplierReportSupplier} suppliers={[{ id: "all", name: "all" }, ...suppliers]} onChange={setSupplierReportSupplier} /></FormField>
-            <button className="saveBtn" onClick={exportSupplierReportExcel}>Excel</button>
-            <button className="ghostBtn" onClick={exportSupplierReportPdf}>PDF</button>
+            <FormField label={t("Supplier")}><SupplierSelect value={supplierReportSupplier} suppliers={[{ id: "all", name: "all" }, ...suppliers]} onChange={setSupplierReportSupplier} /></FormField>
+            <button className="saveBtn" onClick={exportSupplierReportExcel}>{t("Excel")}</button>
+            <button className="ghostBtn" onClick={exportSupplierReportPdf}>{t("PDF")}</button>
           </>}
         >
           <section className="stats compactStats">
-            <Card icon="#" title="Shipments" value={supplierStatement.shipments} />
-            <Card icon="$" title="Purchase Total" value={money(supplierStatement.invoiceUsd)} />
-            <Card icon="$" title="Paid" value={money(supplierStatement.paidUsd)} />
-            <Card icon="$" title="Remaining" value={money(supplierStatement.remainingUsd)} />
+            <Card icon="#" title={t("Shipments")} value={supplierStatement.shipments} />
+            <Card icon="$" title={t("Purchase Total")} value={money(supplierStatement.invoiceUsd)} />
+            <Card icon="$" title={t("Paid")} value={money(supplierStatement.paidUsd)} />
+            <Card icon="$" title={t("Remaining")} value={money(supplierStatement.remainingUsd)} />
           </section>
           <ReportTable
             columns={[
@@ -221,7 +225,7 @@ export function ReportsScreen({ hideStatements = false, shipments, reportFromDat
               { key: "invoiceUsd", label: "Invoice", render: (row) => money(row.invoiceUsd) },
               { key: "paidUsd", label: "Paid", render: (row) => money(row.paidUsd) },
               { key: "remainingUsd", label: "Remaining", render: (row) => <b>{money(row.remainingUsd)}</b> },
-              { key: "status", label: "Status", render: (row) => <span className="badge">{row.status}</span> },
+              { key: "status", label: "Status", render: (row) => <span className="badge">{t(row.status)}</span> },
             ]}
             rows={supplierStatement.rows}
             emptyText="No supplier statement movement found."
@@ -231,36 +235,36 @@ export function ReportsScreen({ hideStatements = false, shipments, reportFromDat
       )}
 
       {reportView === "unpaid" && canSeeFinance && (
-        <ReportSection title="Unpaid Invoices">
+        <ReportSection title={t("Unpaid Invoices")}>
           <section className="stats compactStats">
-            <Card icon="#" title="Open Invoices" value={filteredUnpaidRows.length} />
-            <Card icon="$" title="Receivable" value={money(filteredUnpaidRows.filter((row) => row.invoice.invoiceType === "Sale").reduce((sum, row) => sum + row.invoice.remainingUsd, 0))} />
-            <Card icon="$" title="Payable" value={money(filteredUnpaidRows.filter((row) => row.invoice.invoiceType === "Purchase").reduce((sum, row) => sum + row.invoice.remainingUsd, 0))} />
-            <Card icon="$" title="Net Exposure" value={money(filteredUnpaidRows.reduce((sum, row) => sum + (row.invoice.invoiceType === "Sale" ? row.invoice.remainingUsd : -row.invoice.remainingUsd), 0))} />
+            <Card icon="#" title={t("Open Invoices")} value={filteredUnpaidRows.length} />
+            <Card icon="$" title={t("Receivable")} value={money(filteredUnpaidRows.filter((row) => row.invoice.invoiceType === "Sale").reduce((sum, row) => sum + row.invoice.remainingUsd, 0))} />
+            <Card icon="$" title={t("Payable")} value={money(filteredUnpaidRows.filter((row) => row.invoice.invoiceType === "Purchase").reduce((sum, row) => sum + row.invoice.remainingUsd, 0))} />
+            <Card icon="$" title={t("Net Exposure")} value={money(filteredUnpaidRows.reduce((sum, row) => sum + (row.invoice.invoiceType === "Sale" ? row.invoice.remainingUsd : -row.invoice.remainingUsd), 0))} />
           </section>
           <div className="reportsFilters unpaidFilters">
-            <FormField label="Type">
+            <FormField label={t("Type")}>
               <select value={unpaidFilters.type} onChange={(event) => setUnpaidFilters((previous) => ({ ...previous, type: event.target.value, party: "all" }))}>
-                <option value="all">All Types</option>
-                <option value="Customer">Customer Receivable</option>
-                <option value="Supplier">Supplier Payable</option>
+                <option value="all">{t("All Types")}</option>
+                <option value="Customer">{t("Customer Receivable")}</option>
+                <option value="Supplier">{t("Supplier Payable")}</option>
               </select>
             </FormField>
-            <FormField label="Category">
+            <FormField label={t("Category")}>
               <select value={unpaidFilters.category} onChange={(event) => setUnpaidFilters((previous) => ({ ...previous, category: event.target.value }))}>
-                <option value="all">All Categories</option>
-                {unpaidFilterOptions.categories.map((category) => <option key={category} value={category}>{category}</option>)}
+                <option value="all">{t("All Categories")}</option>
+                {unpaidFilterOptions.categories.map((category) => <option key={category} value={category}>{t(category)}</option>)}
               </select>
             </FormField>
-            <FormField label="Name">
+            <FormField label={t("Name")}>
               <select value={unpaidFilters.party} onChange={(event) => setUnpaidFilters((previous) => ({ ...previous, party: event.target.value }))}>
-                <option value="all">All Names</option>
+                <option value="all">{t("All Names")}</option>
                 {unpaidFilterOptions.parties
                   .filter((party) => unpaidFilters.type === "all" || unpaidRows.some((row) => row.party === party && row.flow === unpaidFilters.type))
                   .map((party) => <option key={party} value={party}>{party}</option>)}
               </select>
             </FormField>
-            <button className="ghostBtn" type="button" onClick={() => setUnpaidFilters({ type: "all", category: "all", party: "all" })}>Clear</button>
+            <button className="ghostBtn" type="button" onClick={() => setUnpaidFilters({ type: "all", category: "all", party: "all" })}>{t("Clear")}</button>
           </div>
           <ReportTable
             columns={[
@@ -282,12 +286,12 @@ export function ReportsScreen({ hideStatements = false, shipments, reportFromDat
       )}
 
       {reportView === "payments" && canSeeFinance && (
-        <ReportSection title="Payments">
+        <ReportSection title={t("Payments")}>
           <section className="stats compactStats">
-            <Card icon="$" title="Collected" value={money(paymentSummary.in)} />
-            <Card icon="$" title="Paid Out" value={money(paymentSummary.out)} />
-            <Card icon="$" title="Cash Net" value={money(paymentSummary.in - paymentSummary.out)} />
-            <Card icon="#" title="Payments" value={paymentRows.length} />
+            <Card icon="$" title={t("Collected")} value={money(paymentSummary.in)} />
+            <Card icon="$" title={t("Paid Out")} value={money(paymentSummary.out)} />
+            <Card icon="$" title={t("Cash Net")} value={money(paymentSummary.in - paymentSummary.out)} />
+            <Card icon="#" title={t("Payments")} value={paymentRows.length} />
           </section>
           <ReportTable
             columns={[
@@ -309,14 +313,14 @@ export function ReportsScreen({ hideStatements = false, shipments, reportFromDat
 
       {reportView === "profit" && canSeeFinance && (
         <ReportSection
-          title="Shipment Profit"
-          actions={<><button className="saveBtn" onClick={exportDetailedReportExcel}>Excel</button><button className="ghostBtn" onClick={exportDetailedReportPdf}>PDF</button></>}
+          title={t("Shipment Profit")}
+          actions={<><button className="saveBtn" onClick={exportDetailedReportExcel}>{t("Excel")}</button><button className="ghostBtn" onClick={exportDetailedReportPdf}>{t("PDF")}</button></>}
         >
           <section className="stats compactStats">
-            <Card icon="#" title="Shipments" value={reportData.summary.shipments} />
-            <Card icon="$" title="Sales" value={money(reportData.summary.revenue)} />
-            <Card icon="$" title="Costs" value={money(reportData.summary.costs)} />
-            <Card icon="$" title="Net Profit" value={money(reportData.summary.netProfit)} />
+            <Card icon="#" title={t("Shipments")} value={reportData.summary.shipments} />
+            <Card icon="$" title={t("Sales")} value={money(reportData.summary.revenue)} />
+            <Card icon="$" title={t("Costs")} value={money(reportData.summary.costs)} />
+            <Card icon="$" title={t("Net Profit")} value={money(reportData.summary.netProfit)} />
           </section>
           <ReportTable
             columns={profitColumns}
@@ -328,7 +332,7 @@ export function ReportsScreen({ hideStatements = false, shipments, reportFromDat
       )}
 
       {reportView === "shipments" && (
-        <ReportSection title="Shipment Details">
+        <ReportSection title={t("Shipment Details")}>
           <ReportTable
             columns={shipmentColumns}
             rows={reportData.shipments.map((shipment) => ({ id: shipment.id, shipment }))}
@@ -346,8 +350,8 @@ export function ReportsScreen({ hideStatements = false, shipments, reportFromDat
 
       {canSeeFinance && reportView === "supplier" && agingReport && (
         <div className="reportInsights">
-          <span>Receivables aging: {money(agingReport.receivables.total)}</span>
-          <span>Payables aging: {money(agingReport.payables.total)}</span>
+          <span>{t("Receivables aging:")} {money(agingReport.receivables.total)}</span>
+          <span>{t("Payables aging:")} {money(agingReport.payables.total)}</span>
         </div>
       )}
 

@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 
 test("financial workspace keeps ledger values, numeric file order and role restrictions", async () => {
-  const server = await createServer({ server: { middlewareMode: true, ws: false }, optimizeDeps: { noDiscovery: true, include: [] } });
+  const server = await createServer({ cacheDir: "node_modules/.vite-test-finance", server: { middlewareMode: true, ws: false }, optimizeDeps: { noDiscovery: true, include: [] } });
   try {
     const { FinancialManagementScreen } = await server.ssrLoadModule("/src/screens/FinancialManagementScreen.jsx");
     const shipments = [9, 100].map((id) => ({

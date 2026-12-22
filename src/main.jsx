@@ -1,10 +1,12 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import './index.css'
-import App from './App.jsx'
+import './styles/fsc-workspace.css'
+import { ApplicationRoot } from './ApplicationRoot.jsx'
+import { PreferencesProvider } from './components/PreferencesProvider.jsx'
+import './styles/appearance.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
+    <PreferencesProvider><ApplicationRoot /></PreferencesProvider>
   </StrictMode>,
 )

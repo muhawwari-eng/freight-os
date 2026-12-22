@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 import { useState } from "react";
 import { Card, DashboardCharts, FormField, ProfitCard, ShipmentCard } from "../components/freightComponents";
 import { getDaysLeft, getMissingDocumentTypes, getShipmentFinancialLedger, money } from "../utils/freight";
@@ -103,13 +104,13 @@ function ActionList({ items, openShipmentDetails, limit }) {
             </span>
             <span className="actionDetail">{item.detail}</span>
           </span>
-          <span className="actionOpen">Open</span>
+          <span className="actionOpen">{t("Open")}</span>
         </button>
       ))}
       {visibleItems.length === 0 && (
         <div className="emptyState">
-          <b>No urgent actions right now.</b>
-          <p>Overdue invoices, ETA follow-ups, arrived shipments, and loss alerts will appear here.</p>
+          <b>{t("No urgent actions right now.")}</b>
+          <p>{t("Overdue invoices, ETA follow-ups, arrived shipments, and loss alerts will appear here.")}</p>
         </div>
       )}
     </div>
@@ -137,19 +138,19 @@ export function DashboardScreen({ totals, taskDashboard, canSeeFinance, notifica
   return (
     <>
       <section className="stats">
-        <Card icon={<MetricIcon type="shipment" />} title="Total Shipments" value={totals.shipments} />
-        <Card icon={<MetricIcon type="container" />} title="FCL Containers" value={totals.fcl} />
-        <Card icon={<MetricIcon type="partial" />} title="Partial Shipments" value={totals.lcl} />
-        <Card icon={<MetricIcon type="task" />} title="Pending Tasks" value={taskDashboard.pending} />
-        <Card icon={<MetricIcon type="alert" />} title="Due Soon / Overdue" value={`${taskDashboard.dueSoon} / ${taskDashboard.overdue}`} />
-        <Card icon={<MetricIcon type="profit" />} title="Net Profit After Expenses" value={canSeeFinance ? money(totals.netProfit) : "-"} />
+        <Card icon={<MetricIcon type="shipment" />} title={t("Total Shipments")} value={totals.shipments} />
+        <Card icon={<MetricIcon type="container" />} title={t("FCL Containers")} value={totals.fcl} />
+        <Card icon={<MetricIcon type="partial" />} title={t("Partial Shipments")} value={totals.lcl} />
+        <Card icon={<MetricIcon type="task" />} title={t("Pending Tasks")} value={taskDashboard.pending} />
+        <Card icon={<MetricIcon type="alert" />} title={t("Due Soon / Overdue")} value={`${taskDashboard.dueSoon} / ${taskDashboard.overdue}`} />
+        <Card icon={<MetricIcon type="profit" />} title={t("Net Profit After Expenses")} value={canSeeFinance ? money(totals.netProfit) : "-"} />
       </section>
 
       <div className="dashboardSubtabs">
-        <button className={dashboardTab === "overview" ? "active" : ""} onClick={() => setDashboardTab("overview")}>Overview</button>
-        <button className={dashboardTab === "actions" ? "active" : ""} onClick={() => setDashboardTab("actions")}>Actions <span>{actionCenter.length}</span></button>
-        {canSeeFinance && <button className={dashboardTab === "finance" ? "active" : ""} onClick={() => setDashboardTab("finance")}>Finance</button>}
-        <button className={dashboardTab === "shipments" ? "active" : ""} onClick={() => setDashboardTab("shipments")}>Shipments</button>
+        <button className={dashboardTab === "overview" ? "active" : ""} onClick={() => setDashboardTab("overview")}>{t("Overview")}</button>
+        <button className={dashboardTab === "actions" ? "active" : ""} onClick={() => setDashboardTab("actions")}>{t("Actions")} <span>{actionCenter.length}</span></button>
+        {canSeeFinance && <button className={dashboardTab === "finance" ? "active" : ""} onClick={() => setDashboardTab("finance")}>{t("Finance")}</button>}
+        <button className={dashboardTab === "shipments" ? "active" : ""} onClick={() => setDashboardTab("shipments")}>{t("Shipments")}</button>
       </div>
 
       {dashboardTab === "overview" && (
@@ -157,10 +158,10 @@ export function DashboardScreen({ totals, taskDashboard, canSeeFinance, notifica
           <div className="panel">
             <div className="panelHead">
               <div>
-                <h2>Today Focus</h2>
-                <p>The most important open actions that need attention.</p>
+                <h2>{t("Today Focus")}</h2>
+                <p>{t("The most important open actions that need attention.")}</p>
               </div>
-              <button className="ghostBtn" onClick={() => setDashboardTab("actions")}>View Actions</button>
+              <button className="ghostBtn" onClick={() => setDashboardTab("actions")}>{t("View Actions")}</button>
             </div>
             <ActionList items={actionCenter} openShipmentDetails={openShipmentDetails} limit={4} />
           </div>
@@ -168,10 +169,10 @@ export function DashboardScreen({ totals, taskDashboard, canSeeFinance, notifica
           <div className="panel">
             <div className="panelHead">
               <div>
-                <h2>Active Shipments</h2>
-                <p>Latest shipments requiring operational visibility.</p>
+                <h2>{t("Active Shipments")}</h2>
+                <p>{t("Latest shipments requiring operational visibility.")}</p>
               </div>
-              <button className="ghostBtn" onClick={() => setDashboardTab("shipments")}>View All</button>
+              <button className="ghostBtn" onClick={() => setDashboardTab("shipments")}>{t("View All")}</button>
             </div>
             <div className="stackList">
               {latestShipments.slice(0, 4).map((shipment) => (
@@ -188,11 +189,11 @@ export function DashboardScreen({ totals, taskDashboard, canSeeFinance, notifica
             <section className="panel">
               <div className="panelHead">
                 <div>
-                  <h2>Notifications</h2>
-                  <p>Recent reminders and email delivery results.</p>
+                  <h2>{t("Notifications")}</h2>
+                  <p>{t("Recent reminders and email delivery results.")}</p>
                 </div>
                 <div className="actions">
-                  <button className="ghostBtn" onClick={clearNotifications}>Clear</button>
+                  <button className="ghostBtn" onClick={clearNotifications}>{t("Clear")}</button>
                 </div>
               </div>
               <div className="stackList">
@@ -201,7 +202,7 @@ export function DashboardScreen({ totals, taskDashboard, canSeeFinance, notifica
                     <b>{item.title}</b>
                     <p>{item.message}</p>
                     <small>{new Date(item.createdAt).toLocaleString()}</small>
-                    {!item.read && <div className="actions mt"><button className="ghostBtn" onClick={() => markNotificationRead(item.id)}>Mark read</button></div>}
+                    {!item.read && <div className="actions mt"><button className="ghostBtn" onClick={() => markNotificationRead(item.id)}>{t("Mark read")}</button></div>}
                   </div>
                 ))}
               </div>
@@ -211,10 +212,10 @@ export function DashboardScreen({ totals, taskDashboard, canSeeFinance, notifica
           <section className="panel">
             <div className="panelHead">
               <div>
-                <h2>Action Center</h2>
-                <p>Urgent financial and operation follow-ups that need attention today.</p>
+                <h2>{t("Action Center")}</h2>
+                <p>{t("Urgent financial and operation follow-ups that need attention today.")}</p>
               </div>
-              <span className="badge">{actionCenter.length} open</span>
+              <span className="badge">{actionCenter.length} {t("open")}</span>
             </div>
             <ActionList items={actionCenter} openShipmentDetails={openShipmentDetails} />
           </section>
@@ -222,26 +223,26 @@ export function DashboardScreen({ totals, taskDashboard, canSeeFinance, notifica
           <section className="panel">
             <div className="panelHead">
               <div>
-                <h2>Customer Follow-up Queue</h2>
-                <p>Customer-facing files that need a message or confirmation.</p>
+                <h2>{t("Customer Follow-up Queue")}</h2>
+                <p>{t("Customer-facing files that need a message or confirmation.")}</p>
               </div>
-              <span className="badge">{customerFollowUps.length} open</span>
+              <span className="badge">{customerFollowUps.length} {t("open")}</span>
             </div>
             <div className="actionList">
               {customerFollowUps.map(({ shipment, reasons }) => (
                 <button className="actionItem medium" key={shipment.id} onClick={() => openShipmentDetails(shipment)}>
-                  <span className="actionSeverity">CLIENT</span>
+                  <span className="actionSeverity">{t("CLIENT")}</span>
                   <span className="actionBody">
                     <span className="actionTopline">
-                      <b>{shipment.customer || "Customer"}</b>
+                      <b>{shipment.customer || t("Customer")}</b>
                       <small>{shipment.id} | {shipment.pol} - {shipment.pod}</small>
                     </span>
                     <span className="actionDetail">{reasons.join(" | ")}</span>
                   </span>
-                  <span className="actionOpen">Open</span>
+                  <span className="actionOpen">{t("Open")}</span>
                 </button>
               ))}
-              {customerFollowUps.length === 0 && <div className="emptyState"><b>No customer follow-ups.</b><p>Open payments, close ETA files, and missing documents will appear here.</p></div>}
+              {customerFollowUps.length === 0 && <div className="emptyState"><b>{t("No customer follow-ups.")}</b><p>{t("Open payments, close ETA files, and missing documents will appear here.")}</p></div>}
             </div>
           </section>
         </>
@@ -250,34 +251,34 @@ export function DashboardScreen({ totals, taskDashboard, canSeeFinance, notifica
       {dashboardTab === "finance" && canSeeFinance && (
         <>
           <section className="stats">
-            <Card icon={<MetricIcon type="receivable" />} title="Customer Receivables" value={money(financialDashboard.customerRemaining)} />
-            <Card icon={<MetricIcon type="collected" />} title="Collected From Clients" value={money(financialDashboard.customerCollected)} />
-            <Card icon={<MetricIcon type="payable" />} title="Supplier Payables" value={money(financialDashboard.supplierPayables)} />
-            <Card icon={<MetricIcon type="paid" />} title="Paid To Suppliers" value={money(financialDashboard.supplierPaid)} />
-            <Card icon={<MetricIcon type="cash" />} title="Cash Position" value={money(cashPosition)} />
+            <Card icon={<MetricIcon type="receivable" />} title={t("Customer Receivables")} value={money(financialDashboard.customerRemaining)} />
+            <Card icon={<MetricIcon type="collected" />} title={t("Collected From Clients")} value={money(financialDashboard.customerCollected)} />
+            <Card icon={<MetricIcon type="payable" />} title={t("Supplier Payables")} value={money(financialDashboard.supplierPayables)} />
+            <Card icon={<MetricIcon type="paid" />} title={t("Paid To Suppliers")} value={money(financialDashboard.supplierPaid)} />
+            <Card icon={<MetricIcon type="cash" />} title={t("Cash Position")} value={money(cashPosition)} />
           </section>
           <section className="panel">
             <div className="panelHead">
               <div>
-                <h2>Monthly Financial Dashboard</h2>
-                <p>Sales, purchases, expected profit, and cash movement by shipment entry month.</p>
+                <h2>{t("Monthly Financial Dashboard")}</h2>
+                <p>{t("Sales, purchases, expected profit, and cash movement by shipment entry month.")}</p>
               </div>
-              <FormField label="Month">
+              <FormField label={t("Month")}>
                 <input type="month" value={financialMonth} onChange={(event) => setFinancialMonth(event.target.value)} />
               </FormField>
             </div>
             <section className="stats compactStats">
-              <Card icon={<MetricIcon type="invoice" />} title="Sales Invoices" value={money(monthlyFinancialDashboard.sales)} />
-              <Card icon={<MetricIcon type="payable" />} title="Purchase Invoices" value={money(monthlyFinancialDashboard.purchases)} />
-              <Card icon={<MetricIcon type="profit" />} title="Expected Profit" value={money(monthlyFinancialDashboard.expectedProfit)} />
-              <Card icon={<MetricIcon type="cash" />} title="Cash Position" value={money(monthlyFinancialDashboard.cashIn - monthlyFinancialDashboard.cashOut)} />
+              <Card icon={<MetricIcon type="invoice" />} title={t("Sales Invoices")} value={money(monthlyFinancialDashboard.sales)} />
+              <Card icon={<MetricIcon type="payable" />} title={t("Purchase Invoices")} value={money(monthlyFinancialDashboard.purchases)} />
+              <Card icon={<MetricIcon type="profit" />} title={t("Expected Profit")} value={money(monthlyFinancialDashboard.expectedProfit)} />
+              <Card icon={<MetricIcon type="cash" />} title={t("Cash Position")} value={money(monthlyFinancialDashboard.cashIn - monthlyFinancialDashboard.cashOut)} />
             </section>
             <div className="detailGrid">
-              <p><b>Shipments:</b> {monthlyFinancialDashboard.shipments}</p>
-              <p><b>Cash In:</b> {money(monthlyFinancialDashboard.cashIn)}</p>
-              <p><b>Cash Out:</b> {money(monthlyFinancialDashboard.cashOut)}</p>
-              <p><b>Customer Remaining:</b> {money(monthlyFinancialDashboard.receivableRemaining)}</p>
-              <p><b>Supplier Remaining:</b> {money(monthlyFinancialDashboard.payableRemaining)}</p>
+              <p><b>{t("Shipments:")}</b> {monthlyFinancialDashboard.shipments}</p>
+              <p><b>{t("Cash In:")}</b> {money(monthlyFinancialDashboard.cashIn)}</p>
+              <p><b>{t("Cash Out:")}</b> {money(monthlyFinancialDashboard.cashOut)}</p>
+              <p><b>{t("Customer Remaining:")}</b> {money(monthlyFinancialDashboard.receivableRemaining)}</p>
+              <p><b>{t("Supplier Remaining:")}</b> {money(monthlyFinancialDashboard.payableRemaining)}</p>
             </div>
           </section>
           <DashboardCharts charts={dashboardCharts} />
@@ -287,7 +288,7 @@ export function DashboardScreen({ totals, taskDashboard, canSeeFinance, notifica
       {dashboardTab === "shipments" && (
         <section className="dashboardGrid">
           <div className="panel">
-            <h2>Active Shipments</h2>
+            <h2>{t("Active Shipments")}</h2>
             <div className="stackList">
               {latestShipments.map((shipment) => (
                 <ShipmentCard key={shipment.id} shipment={shipment} exchangeRate={activeFxRate} canSeeFinance={canSeeFinance} onOpen={() => openShipmentDetails(shipment)} />
@@ -297,7 +298,7 @@ export function DashboardScreen({ totals, taskDashboard, canSeeFinance, notifica
 
           {canSeeFinance && (
             <div className="panel">
-              <h2>Profit Summary</h2>
+              <h2>{t("Profit Summary")}</h2>
               <div className="stackList">
                 {latestShipments.map((shipment) => (
                   <ProfitCard key={shipment.id} shipment={shipment} exchangeRate={activeFxRate} />

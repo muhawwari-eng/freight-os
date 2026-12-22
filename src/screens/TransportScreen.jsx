@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 import { useMemo, useState } from "react";
 import { FormField } from "../components/freightComponents";
 import { calcSingleTransportTry, getTransports, money } from "../utils/freight";
@@ -37,48 +38,48 @@ export function TransportScreen({ addTransportToShipment, transportForm, updateT
     <section className="panel operationalPage">
       <div className="panelHead">
         <div>
-          <h2>Local Transport</h2>
-          <p className="smallText">Plan and review local trucking costs by shipment, company, route, and tax.</p>
+          <h2>{t("Local Transport")}</h2>
+          <p className="smallText">{t("Plan and review local trucking costs by shipment, company, route, and tax.")}</p>
         </div>
       </div>
 
       <section className="opsMetrics">
-        <div><small>Records</small><b>{summary.records}</b></div>
-        <div><small>Trucks</small><b>{summary.trucks}</b></div>
-        <div><small>Total TRY</small><b>{canSeeFinance ? money(summary.total, "TRY") : "Hidden"}</b></div>
-        <div><small>Shipments</small><b>{new Set(filteredRows.map((row) => row.shipment.id)).size}</b></div>
+        <div><small>{t("Records")}</small><b>{summary.records}</b></div>
+        <div><small>{t("Trucks")}</small><b>{summary.trucks}</b></div>
+        <div><small>{t("Total TRY")}</small><b>{canSeeFinance ? money(summary.total, "TRY") : t("Hidden")}</b></div>
+        <div><small>{t("Shipments")}</small><b>{new Set(filteredRows.map((row) => row.shipment.id)).size}</b></div>
       </section>
 
       <div className="opsLayout">
         <div className="opsFormPanel">
-          <h3>Add Transport Cost</h3>
+          <h3>{t("Add Transport Cost")}</h3>
           <form onSubmit={addTransportToShipment}>
             <div className="formGrid one">
-              <FormField label="Shipment"><select value={transportForm.shipmentId} onChange={(e) => updateTransport("shipmentId", e.target.value)}><option value="">Select Shipment</option>{shipments.map((shipment) => <option key={shipment.id} value={shipment.id}>{shipment.id} - {shipment.customer}</option>)}</select></FormField>
-              <FormField label="Transport Company">
-                <input list={companyOptionsId} value={transportForm.company} onChange={(e) => updateTransport("company", e.target.value)} placeholder="Select or type company" />
+              <FormField label={t("Shipment")}><select value={transportForm.shipmentId} onChange={(e) => updateTransport("shipmentId", e.target.value)}><option value="">{t("Select Shipment")}</option>{shipments.map((shipment) => <option key={shipment.id} value={shipment.id}>{shipment.id} - {shipment.customer}</option>)}</select></FormField>
+              <FormField label={t("Transport Company")}>
+                <input list={companyOptionsId} value={transportForm.company} onChange={(e) => updateTransport("company", e.target.value)} placeholder={t("Select or type company")} />
                 <datalist id={companyOptionsId}>
                   {localTransportCompanies.map((company) => <option key={company.id} value={company.name} />)}
                 </datalist>
               </FormField>
-              <p className="smallText">New names are added automatically under Companies &gt; Local Transport.</p>
-              <FormField label="From"><input value={transportForm.from} onChange={(e) => updateTransport("from", e.target.value)} /></FormField>
-              <FormField label="To"><input value={transportForm.to} onChange={(e) => updateTransport("to", e.target.value)} /></FormField>
-              <FormField label="Truck Quantity"><input type="number" min="1" value={transportForm.truckQty} onChange={(e) => updateTransport("truckQty", e.target.value)} /></FormField>
-              <FormField label="Cost per Truck in TRY"><input type="number" value={transportForm.costTry} onChange={(e) => updateTransport("costTry", e.target.value)} /></FormField>
-              <FormField label="VAT / Tax Rate"><select value={transportForm.taxRate} onChange={(e) => updateTransport("taxRate", e.target.value)}><option value="0">0%</option><option value="20">20%</option></select></FormField>
-              <FormField label="Note"><input value={transportForm.note} onChange={(e) => updateTransport("note", e.target.value)} /></FormField>
+              <p className="smallText">{t("New names are added automatically under Companies > Local Transport.")}</p>
+              <FormField label={t("From")}><input value={transportForm.from} onChange={(e) => updateTransport("from", e.target.value)} /></FormField>
+              <FormField label={t("To")}><input value={transportForm.to} onChange={(e) => updateTransport("to", e.target.value)} /></FormField>
+              <FormField label={t("Truck Quantity")}><input type="number" min="1" value={transportForm.truckQty} onChange={(e) => updateTransport("truckQty", e.target.value)} /></FormField>
+              <FormField label={t("Cost per Truck in TRY")}><input type="number" value={transportForm.costTry} onChange={(e) => updateTransport("costTry", e.target.value)} /></FormField>
+              <FormField label={t("VAT / Tax Rate")}><select value={transportForm.taxRate} onChange={(e) => updateTransport("taxRate", e.target.value)}><option value="0">0%</option><option value="20">20%</option></select></FormField>
+              <FormField label={t("Note")}><input value={transportForm.note} onChange={(e) => updateTransport("note", e.target.value)} /></FormField>
             </div>
-            <button className="saveBtn" type="submit">Add Transport Cost</button>
+            <button className="saveBtn" type="submit">{t("Add Transport Cost")}</button>
           </form>
         </div>
 
         <div className="opsListPanel">
           <div className="opsToolbar">
-            <FormField label="Search"><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Shipment, company, route..." /></FormField>
-            <FormField label="Company">
+            <FormField label={t("Search")}><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Shipment, company, route...")} /></FormField>
+            <FormField label={t("Company")}>
               <select value={companyFilter} onChange={(event) => setCompanyFilter(event.target.value)}>
-                {companies.map((company) => <option key={company} value={company}>{company === "all" ? "All Companies" : company}</option>)}
+                {companies.map((company) => <option key={company} value={company}>{company === "all" ? t("All Companies") : company}</option>)}
               </select>
             </FormField>
           </div>
@@ -87,14 +88,14 @@ export function TransportScreen({ addTransportToShipment, transportForm, updateT
             <table>
               <thead>
                 <tr>
-                  <th>Shipment</th>
-                  <th>Customer</th>
-                  <th>Company</th>
-                  <th>Route</th>
-                  <th>Trucks</th>
-                  <th>VAT</th>
-                  <th>Total</th>
-                  <th>Action</th>
+                  <th>{t("Shipment")}</th>
+                  <th>{t("Customer")}</th>
+                  <th>{t("Company")}</th>
+                  <th>{t("Route")}</th>
+                  <th>{t("Trucks")}</th>
+                  <th>{t("VAT")}</th>
+                  <th>{t("Total")}</th>
+                  <th>{t("Action")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -102,15 +103,15 @@ export function TransportScreen({ addTransportToShipment, transportForm, updateT
                   <tr key={`${shipment.id}-${index}`}>
                     <td><b>{shipment.id}</b></td>
                     <td>{shipment.customer}</td>
-                    <td>{transport.company || "No company"}</td>
-                    <td>{transport.from || "Origin"} - {transport.to || "Destination"}</td>
+                    <td>{transport.company || t("No company")}</td>
+                    <td>{transport.from || t("Origin")} - {transport.to || t("Destination")}</td>
                     <td>{transport.truckQty || 1}</td>
                     <td>{transport.taxRate || 0}%</td>
-                    <td>{canSeeFinance ? money(totalTry, "TRY") : "Hidden"}</td>
-                    <td><button className="dangerBtn" onClick={() => deleteTransport(shipment.id, index)}>Delete</button></td>
+                    <td>{canSeeFinance ? money(totalTry, "TRY") : t("Hidden")}</td>
+                    <td><button className="dangerBtn" onClick={() => deleteTransport(shipment.id, index)}>{t("Delete")}</button></td>
                   </tr>
                 ))}
-                {filteredRows.length === 0 && <tr><td colSpan="8">No transport records found.</td></tr>}
+                {filteredRows.length === 0 && <tr><td colSpan="8">{t("No transport records found.")}</td></tr>}
               </tbody>
             </table>
           </div>

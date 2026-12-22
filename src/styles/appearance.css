@@ -1,0 +1,98 @@
+:root {
+  --canvas: #f5f7f6; --surface: #fff; --surface-muted: #edf3ef; --ink: #253b2c;
+  --muted: #5e7466; --line: #d9e4dd; --accent: #166a53; --on-accent: #fff;
+  --danger: #a44649; --danger-soft: #fcf0f0; --warning: #846821; --warning-soft: #fbf4df;
+  --info: #4b778d; --info-soft: #eaf3f7; --shadow-color: #132d2010; color-scheme: light;
+}
+:root[data-theme=dark] {
+  --canvas: #0f1915; --surface: #17251e; --surface-muted: #203329; --ink: #e1ebe5;
+  --muted: #b0c4b6; --line: #354d3d; --accent: #2c8a65; --on-accent: #fff;
+  --danger: #f2aaaa; --danger-soft: #42282a; --warning: #e8cc83; --warning-soft: #3b3523;
+  --info: #a3cce0; --info-soft: #22353e; --shadow-color: #0004; color-scheme: dark;
+}
+html { background: var(--canvas); }
+body { background: var(--canvas); color: var(--ink); }
+button, input, select, textarea { font-family: inherit; }
+.welcomePage { min-height: 100dvh; display: grid; place-items: center; padding: 28px 16px; background: var(--canvas); }
+.welcomeCard { width: min(500px, 100%); min-width: 0; padding: 30px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; color: var(--ink); }
+.welcomeCard h1 { margin: 26px 0 22px; font-size: 25px; line-height: 1.4; letter-spacing: 0; }
+.welcomeCard .fscBrand { justify-content: center; }
+.welcomeAccount { display: grid; gap: 12px; margin-top: 24px; padding-top: 22px; border-top: 1px solid var(--line); }
+.welcomeAccount > button { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px; border-radius: 5px; padding: 11px 13px; font-size: 14px; font-weight: 600; white-space: normal; }
+.welcomeAccount .saveBtn, .loginCard .saveBtn { background: var(--accent); border: 1px solid var(--accent); color: var(--on-accent); box-shadow: none; }
+.welcomeAccount .ghostBtn { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+.rememberedAccount { display: flex; justify-content: center; align-items: center; gap: 9px; color: var(--muted); font-size: 13px; padding-bottom: 8px; }
+.rememberedAccount bdi { overflow-wrap: anywhere; }
+.welcomeError { background: var(--danger-soft); border: 1px solid var(--line); border-radius: 5px; padding: 12px; color: var(--danger); font-size: 13px; }
+.welcomeError p { margin: 0; line-height: 1.5; }
+.welcomeError button { display: inline-flex; align-items: center; gap: 7px; margin-top: 10px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 5px; min-height: 40px; }
+.welcomeBack { min-height: 40px; margin-block: 14px 0; padding: 6px 0; background: none; color: var(--muted); font-size: 13px; }
+.preferenceControls { display: grid; gap: 16px; min-width: 0; color: var(--ink); }
+.preferenceControls fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.preferenceControls legend { margin-bottom: 9px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.languageChoices, .themeChoices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.languageChoices { direction: ltr; }
+.preferenceControls :is(.languageChoices, .themeChoices) button { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 43px; padding: 8px 5px; background: var(--surface); color: var(--muted); border: 1px solid var(--line); border-radius: 5px; font-size: 12px; font-weight: 600; }
+.preferenceControls button[aria-pressed=true] { background: var(--surface-muted); color: var(--ink); border-color: var(--accent); box-shadow: inset 0 -2px var(--accent); }
+.preferenceControls button:focus-visible, .welcomeAccount button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.preferenceMenu { position: relative; z-index: 60; flex-shrink: 0; }
+.preferenceMenu > summary { display: grid; place-items: center; list-style: none; width: 40px; min-height: 40px; padding: 8px; cursor: pointer; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 5px; }
+.preferenceMenu > summary::-webkit-details-marker { display: none; }
+.preferenceMenu > .preferenceControls { position: absolute; top: calc(100% + 8px); inset-inline-end: 0; width: 302px; max-width: calc(100vw - 24px); background: var(--surface); border: 1px solid var(--line); padding: 16px; border-radius: 6px; box-shadow: 0 10px 30px var(--shadow-color); }
+.loginCard .preferenceControls { margin-bottom: 18px; }
+.loginCard :is([type=email], [type=password]) { direction: ltr; text-align: start; }
+html[dir=rtl] body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; }
+html[dir=rtl] .shell * { letter-spacing: 0; }
+html[dir=rtl] .shell .sidebar { border-right: 0; border-left: 1px solid var(--line); }
+html[dir=rtl] .shell .sidebar .menu button { text-align: start; }
+html[dir=rtl] .shell .sidebar .menu button.active { box-shadow: inset -3px 0 var(--accent); }
+html[dir=rtl] .shell .financeShipmentPicker { border-right: 0; border-left: 1px solid var(--line); padding-right: 0; padding-left: 18px; }
+html[dir=rtl] .financeDrawer { inset: 0 auto 0 0; border-right: 1px solid var(--line); border-left: 0; }
+html[dir=rtl] .shell :is(th, .linkBtn, .actionItem, .financeFileItem, .operationMetrics button) { text-align: start; }
+html[dir=rtl] .shell .reportNumber { text-align: end; }
+html[dir=rtl] .welcomeAccount .saveBtn svg { transform: rotate(180deg); }
+.fscBrand { direction: ltr; }
+.shell input:is([type=number], [type=email], [type=date], [type=datetime-local], [type=month]) { direction: ltr; text-align: start; }
+:root[data-theme=dark] .shell { background: var(--canvas); color: var(--ink); }
+:root[data-theme=dark] .shell :is(.panel, .card, .sidebar, .financeDrawer, .financeDrawer > header, .operationDialog, .mobileRecordTable tr, .mobileOpsCard) { background: var(--surface); color: var(--ink); border-color: var(--line); }
+:root[data-theme=dark] .shell :is(.financeMetric b, .reportBalanceStrip strong, .card h2, .operationMetrics button b, .sidebarSummary b, .fscBrand strong) { color: #9dd7b1; }
+:root[data-theme=dark] .shell .sidebar .menu button.active { color: #b1e5c0; }
+:root[data-theme=dark] .shell .linkBtn { color: #9dd7b1; }
+:root[data-theme=dark] .shell :is(input, select, textarea) { color: var(--ink); background: var(--canvas); border-color: var(--line); }
+:root[data-theme=dark] .shell .globalSearchBox input { background: var(--surface); }
+:root[data-theme=dark] .shell .preferenceControls button { background: var(--surface); color: var(--muted); }
+:root[data-theme=dark] .shell .preferenceControls button[aria-pressed=true] { background: var(--surface-muted); color: var(--ink); }
+
+@media (max-width: 1100px) {
+  .shell :is(.mobileAppHeader, .mobileBottomNav) { background: var(--surface); border-color: var(--line); }
+  .shell .mobileMenuToggle { background: var(--surface-muted); color: var(--ink); border-color: var(--line); }
+  .shell .hero > .preferenceMenu { display: none; }
+  .mobileAppHeader .preferenceMenu > .preferenceControls { position: fixed; top: 73px; inset-inline: 12px; width: auto; max-width: 360px; margin-inline-start: auto; }
+  .mobileAppIdentity { flex: 1; }
+  .mobileAppIdentity .mobilePageTitle { min-width: 0; }
+  :root[data-theme=light] .shell { background: var(--canvas); color: var(--ink); }
+  :root[data-theme=light] .shell :is(.panel, .card, .mobileOpsCard, .miniCard, .note, .financeDrawer, .financeDrawer > header, .operationDialog, .mobileRecordTable tr, .mobileMenuDialog) { background: var(--surface); color: var(--ink); border-color: var(--line); box-shadow: none; }
+  :root[data-theme=light] .shell :is(input, select, textarea) { background: var(--surface); color: var(--ink); border-color: var(--line); }
+  :root[data-theme=light] .shell :is(.mobileAppHeader, .mobileBottomNav) { background: var(--surface); border-color: var(--line); }
+  :root[data-theme=light] .shell .fscBrand.compact strong { color: var(--ink); }
+  :root[data-theme=light] .shell .fscBrand.compact span { color: var(--muted); }
+  :root[data-theme=light] .shell :is(.mobileAppHeader span, .mobileBottomNav button, .panelHead p, .smallText, .formGroup label, .mobileOpsCard > span:first-child) { color: var(--muted); }
+  :root[data-theme=light] .shell .mobileBottomNav button.active { background: var(--surface-muted); color: var(--accent); }
+  :root[data-theme=light] .shell :is(.ghostBtn, .segmented button, .savedViews button, .financeFileTabs button, .reportViewNav button, .mobileMenuDialog nav button, .operationMetrics button) { background: var(--surface-muted); color: var(--ink); border-color: var(--line); }
+  :root[data-theme=light] .shell :is(.financeFileDisclosure > summary, .financeFileItem.active, .financeMetrics, .reportBalanceStrip) { background: var(--surface-muted); color: var(--ink); border-color: var(--line); }
+  :root[data-theme=light] .shell :is(.financeFileItem, .financeFileHead, .financeFileDisclosure > summary span, .financeMetric, .financeMetric b, .reportBalanceStrip strong, .reportBalanceStrip small, .operationMetrics button b) { color: var(--ink); }
+  :root[data-theme=light] .shell :is(.financeFileItem small, .mobileRecordTable td[data-label]::before, .mobileFilterDisclosure > summary, .financeExportDisclosure > summary, .linkBtn) { color: var(--muted); }
+  :root[data-theme=light] .shell :is(th, td) { background: transparent; color: var(--ink); border-color: var(--line); }
+  :root[data-theme=light] .shell :is(.paymentBadge, .healthPill.attention) { color: var(--warning); background: var(--warning-soft); }
+  :root[data-theme=light] .shell :is(.badge, .typeBadge) { color: var(--info); background: var(--info-soft); }
+  :root[data-theme=light] .shell :is(.operationWarning, .dangerBtn) { color: var(--danger); background: var(--danger-soft); }
+  html[dir=rtl] .shell .financeShipmentPicker { border-left: 0; padding-left: 0; }
+}
+@media (max-width: 420px) {
+  .welcomeCard, .loginCard { padding: 22px 18px; }
+  .welcomeCard h1 { font-size: 22px; }
+  .mobileAppHeader { gap: 8px; }
+  .mobileAppHeader .mobileAppIdentity { gap: 8px; }
+  .mobileAppIdentity .mobilePageTitle { font-size: 11px; }
+  .themeChoices span { font-size: 11px; }
+}

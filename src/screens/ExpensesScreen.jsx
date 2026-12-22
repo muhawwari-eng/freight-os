@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 import { useMemo, useState } from "react";
 import { FormField, SupplierSelect } from "../components/freightComponents";
 import { calcExpensesUsd, getExpenses, money } from "../utils/freight";
@@ -28,43 +29,43 @@ export function ExpensesScreen({ addExpenseToShipment, expenseForm, updateExpens
     <section className="panel operationalPage">
       <div className="panelHead">
         <div>
-          <h2>Extra Expenses</h2>
-          <p className="smallText">Operational costs deducted from net profit, with cleaner filters and totals.</p>
+          <h2>{t("Extra Expenses")}</h2>
+          <p className="smallText">{t("Operational costs deducted from net profit, with cleaner filters and totals.")}</p>
         </div>
       </div>
 
       <section className="opsMetrics">
-        <div><small>Records</small><b>{summary.records}</b></div>
-        <div><small>Total Expenses</small><b>{money(summary.total)}</b></div>
-        <div><small>Shipments</small><b>{summary.shipments.size}</b></div>
-        <div><small>Companies</small><b>{summary.companies.size}</b></div>
+        <div><small>{t("Records")}</small><b>{summary.records}</b></div>
+        <div><small>{t("Total Expenses")}</small><b>{money(summary.total)}</b></div>
+        <div><small>{t("Shipments")}</small><b>{summary.shipments.size}</b></div>
+        <div><small>{t("Companies")}</small><b>{summary.companies.size}</b></div>
       </section>
 
       <div className="opsLayout">
         <div className="opsFormPanel">
-          <h3>Add Expense</h3>
+          <h3>{t("Add Expense")}</h3>
           <form onSubmit={addExpenseToShipment}>
             <div className="formGrid one">
-              <FormField label="Shipment"><select value={expenseForm.shipmentId} onChange={(e) => updateExpense("shipmentId", e.target.value)}><option value="">Select Shipment</option>{shipments.map((shipment) => <option key={shipment.id} value={shipment.id}>{shipment.id} - {shipment.customer}</option>)}</select></FormField>
-              <FormField label="Expense Company"><SupplierSelect value={expenseForm.company} suppliers={suppliers} onChange={(value) => updateExpense("company", value)} /></FormField>
-              <FormField label="Expense Type">
+              <FormField label={t("Shipment")}><select value={expenseForm.shipmentId} onChange={(e) => updateExpense("shipmentId", e.target.value)}><option value="">{t("Select Shipment")}</option>{shipments.map((shipment) => <option key={shipment.id} value={shipment.id}>{shipment.id} - {shipment.customer}</option>)}</select></FormField>
+              <FormField label={t("Expense Company")}><SupplierSelect value={expenseForm.company} suppliers={suppliers} onChange={(value) => updateExpense("company", value)} /></FormField>
+              <FormField label={t("Expense Type")}>
                 <select value={expenseForm.type} onChange={(e) => updateExpense("type", e.target.value)}>
                   {expenseTypes.filter((type) => type !== "all").map((type) => <option key={type} value={type}>{type}</option>)}
                 </select>
               </FormField>
-              <FormField label="Description"><input value={expenseForm.description} onChange={(e) => updateExpense("description", e.target.value)} /></FormField>
-              <FormField label="Amount USD"><input type="number" value={expenseForm.amountUsd} onChange={(e) => updateExpense("amountUsd", e.target.value)} /></FormField>
+              <FormField label={t("Description")}><input value={expenseForm.description} onChange={(e) => updateExpense("description", e.target.value)} /></FormField>
+              <FormField label={t("Amount USD")}><input type="number" value={expenseForm.amountUsd} onChange={(e) => updateExpense("amountUsd", e.target.value)} /></FormField>
             </div>
-            <button className="saveBtn" type="submit">Add Expense</button>
+            <button className="saveBtn" type="submit">{t("Add Expense")}</button>
           </form>
         </div>
 
         <div className="opsListPanel">
           <div className="opsToolbar">
-            <FormField label="Search"><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Shipment, company, type..." /></FormField>
-            <FormField label="Type">
+            <FormField label={t("Search")}><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Shipment, company, type...")} /></FormField>
+            <FormField label={t("Type")}>
               <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
-                {expenseTypes.map((type) => <option key={type} value={type}>{type === "all" ? "All Types" : type}</option>)}
+                {expenseTypes.map((type) => <option key={type} value={type}>{type === "all" ? t("All Types") : type}</option>)}
               </select>
             </FormField>
           </div>
@@ -73,14 +74,14 @@ export function ExpensesScreen({ addExpenseToShipment, expenseForm, updateExpens
             <table>
               <thead>
                 <tr>
-                  <th>Shipment</th>
-                  <th>Customer</th>
-                  <th>Company</th>
-                  <th>Type</th>
-                  <th>Description</th>
-                  <th>Amount</th>
-                  <th>Shipment Total</th>
-                  <th>Action</th>
+                  <th>{t("Shipment")}</th>
+                  <th>{t("Customer")}</th>
+                  <th>{t("Company")}</th>
+                  <th>{t("Type")}</th>
+                  <th>{t("Description")}</th>
+                  <th>{t("Amount")}</th>
+                  <th>{t("Shipment Total")}</th>
+                  <th>{t("Action")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -88,15 +89,15 @@ export function ExpensesScreen({ addExpenseToShipment, expenseForm, updateExpens
                   <tr key={`${shipment.id}-${index}`}>
                     <td><b>{shipment.id}</b></td>
                     <td>{shipment.customer}</td>
-                    <td>{expense.company || "No company"}</td>
-                    <td><span className="badge">{expense.type || "Other"}</span></td>
-                    <td>{expense.description || "No description"}</td>
+                    <td>{expense.company || t("No company")}</td>
+                    <td><span className="badge">{expense.type || t("Other")}</span></td>
+                    <td>{expense.description || t("No description")}</td>
                     <td>{money(expense.amountUsd)}</td>
                     <td>{money(calcExpensesUsd(shipment))}</td>
-                    <td>{canEditCore && <button className="dangerBtn" onClick={() => deleteExpense(shipment.id, index)}>Delete</button>}</td>
+                    <td>{canEditCore && <button className="dangerBtn" onClick={() => deleteExpense(shipment.id, index)}>{t("Delete")}</button>}</td>
                   </tr>
                 ))}
-                {filteredRows.length === 0 && <tr><td colSpan="8">No expense records found.</td></tr>}
+                {filteredRows.length === 0 && <tr><td colSpan="8">{t("No expense records found.")}</td></tr>}
               </tbody>
             </table>
           </div>

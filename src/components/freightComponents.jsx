@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 import { portLabel } from "../data/defaults";
 import { generateReceiptPdf } from "../services/pdf";
 import { calcExpensesUsd, calcMargin, calcNetProfit, calcSalesUsd, calcSingleTransportTry, calcTotalCostUsd, calcTransportTry, formatMonthLabel, getDaysLeft, getExpenses, getPaidByTypeUsd, getPaymentStatusLabel, getPaymentSummary, getPayments, getProgress, getPurchaseDueUsd, getTransports, money } from "../utils/freight";
@@ -5,7 +6,7 @@ import { calcExpensesUsd, calcMargin, calcNetProfit, calcSalesUsd, calcSingleTra
 export function FormField({ label, children }) {
   return (
     <div className="formGroup">
-      <label>{label}</label>
+      <label>{t(label)}</label>
       {children}
     </div>
   );
@@ -14,14 +15,14 @@ export function FormField({ label, children }) {
 export function StatusSelect({ value, onChange }) {
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="Draft">Draft</option>
-      <option value="Booked">Booked</option>
-      <option value="Loading">Loading</option>
-      <option value="In Transit">In Transit</option>
-      <option value="At Sea">At Sea</option>
-      <option value="At Port">At Port</option>
-      <option value="Arrived">Arrived</option>
-      <option value="Completed">Completed</option>
+      <option value="Draft">{t("Draft")}</option>
+      <option value="Booked">{t("Booked")}</option>
+      <option value="Loading">{t("Loading")}</option>
+      <option value="In Transit">{t("In Transit")}</option>
+      <option value="At Sea">{t("At Sea")}</option>
+      <option value="At Port">{t("At Port")}</option>
+      <option value="Arrived">{t("Arrived")}</option>
+      <option value="Completed">{t("Completed")}</option>
     </select>
   );
 }
@@ -29,9 +30,9 @@ export function StatusSelect({ value, onChange }) {
 export function PaymentSelect({ value, onChange, disabled = false }) {
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
-      <option value="Unpaid">Unpaid</option>
-      <option value="Partially Paid">Partially Paid</option>
-      <option value="Fully Paid">Fully Paid</option>
+      <option value="Unpaid">{t("Unpaid")}</option>
+      <option value="Partially Paid">{t("Partially Paid")}</option>
+      <option value="Fully Paid">{t("Fully Paid")}</option>
     </select>
   );
 }
@@ -39,13 +40,13 @@ export function PaymentSelect({ value, onChange, disabled = false }) {
 export function CargoSelect({ value, onChange }) {
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="FCL">FCL - Full Container Load</option>
-      <option value="LCL">LCL Sea - Partial / CBM</option>
-      <option value="Air">Air Freight - Partial / KG</option>
-      <option value="RoadFull">Road Full Truck</option>
-      <option value="Road">Road Partial - CBM</option>
-      <option value="CrossFCL">Cross Trade - FCL</option>
-      <option value="Cross">Cross Trade - CBM</option>
+      <option value="FCL">{t("FCL - Full Container Load")}</option>
+      <option value="LCL">{t("LCL Sea - Partial / CBM")}</option>
+      <option value="Air">{t("Air Freight - Partial / KG")}</option>
+      <option value="RoadFull">{t("Road Full Truck")}</option>
+      <option value="Road">{t("Road Partial - CBM")}</option>
+      <option value="CrossFCL">{t("Cross Trade - FCL")}</option>
+      <option value="Cross">{t("Cross Trade - CBM")}</option>
     </select>
   );
 }
@@ -68,7 +69,7 @@ export function ContainerSelect({ value, onChange }) {
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)}>
       {containerTypes.map(([code, label]) => (
-        <option key={code} value={code}>{label}</option>
+        <option key={code} value={code}>{t(label)}</option>
       ))}
     </select>
   );
@@ -77,7 +78,7 @@ export function ContainerSelect({ value, onChange }) {
 export function PortSelect({ value, ports, onChange, disabled = false }) {
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
-      <option value="">Select Port</option>
+      <option value="">{t("Select Port")}</option>
       {ports.map((port) => (
         <option key={port.code} value={port.name}>{portLabel(port)}</option>
       ))}
@@ -88,7 +89,7 @@ export function PortSelect({ value, ports, onChange, disabled = false }) {
 export function CustomerSelect({ value, customers, onChange, disabled = false }) {
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
-      <option value="">Select Customer</option>
+      <option value="">{t("Select Customer")}</option>
       {customers.map((customer) => (
         <option key={customer.id} value={customer.name}>{customer.name}</option>
       ))}
@@ -99,9 +100,9 @@ export function CustomerSelect({ value, customers, onChange, disabled = false })
 export function SupplierSelect({ value, suppliers, onChange, disabled = false }) {
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
-      <option value="">Select Company</option>
+      <option value="">{t("Select Company")}</option>
       {suppliers.map((supplier) => (
-        <option key={supplier.id} value={supplier.name}>{supplier.name} - {supplier.type}</option>
+        <option key={supplier.id} value={supplier.name}>{supplier.name} - {t(supplier.type)}</option>
       ))}
     </select>
   );
@@ -111,7 +112,7 @@ export function Card({ icon, title, value }) {
   return (
     <div className="card">
       <span className="cardIcon">{icon}</span>
-      <p>{title}</p>
+      <p>{t(title)}</p>
       <h2>{value}</h2>
     </div>
   );
@@ -121,10 +122,10 @@ export function Card({ icon, title, value }) {
 export function DashboardCharts({ charts }) {
   return (
     <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16, marginBottom: 18 }}>
-      <SimpleBarChart title="📈 Monthly Profit" rows={charts.monthlyProfit} emptyText="No profit data yet" />
-      <SimpleBarChart title="💰 Monthly Collections" rows={charts.monthlyCollections} emptyText="No collections yet" />
-      <HorizontalBarList title="🏆 Top Customers" rows={charts.topCustomers} emptyText="No customer revenue yet" />
-      <HorizontalBarList title="💸 Expenses by Company" rows={charts.expensesByCompany} emptyText="No expenses yet" />
+      <SimpleBarChart title={t("📈 Monthly Profit")} rows={charts.monthlyProfit} emptyText="No profit data yet" />
+      <SimpleBarChart title={t("💰 Monthly Collections")} rows={charts.monthlyCollections} emptyText="No collections yet" />
+      <HorizontalBarList title={t("🏆 Top Customers")} rows={charts.topCustomers} emptyText="No customer revenue yet" />
+      <HorizontalBarList title={t("💸 Expenses by Company")} rows={charts.expensesByCompany} emptyText="No expenses yet" />
     </section>
   );
 }
@@ -133,7 +134,7 @@ export function SimpleBarChart({ title, rows, emptyText }) {
   const max = Math.max(...(rows || []).map((row) => Math.abs(Number(row.value || 0))), 1);
   return (
     <div className="panel" style={{ minHeight: 260 }}>
-      <h2>{title}</h2>
+      <h2>{t(title)}</h2>
       {(!rows || rows.length === 0) ? (
         <p>{emptyText}</p>
       ) : (
@@ -158,7 +159,7 @@ export function HorizontalBarList({ title, rows, emptyText }) {
   const max = Math.max(...(rows || []).map((row) => Math.abs(Number(row.value || 0))), 1);
   return (
     <div className="panel" style={{ minHeight: 260 }}>
-      <h2>{title}</h2>
+      <h2>{t(title)}</h2>
       {(!rows || rows.length === 0) ? (
         <p>{emptyText}</p>
       ) : (
@@ -189,9 +190,9 @@ export function ShipmentCard({ shipment, exchangeRate, canSeeFinance, onOpen }) 
         <b>{shipment.customer}</b>
         <h3>{shipment.vessel || shipment.line}</h3>
         <p>{shipment.pol} → {shipment.pod}</p>
-        <p>✂ Cut-Off: {daysLeft === null ? "Not set" : `${shipment.cutOff} (${daysLeft} days left)`}</p>
+        <p>{t("✂ Cut-Off:")} {daysLeft === null ? t("Not set") : `${shipment.cutOff} (${daysLeft} days left)`}</p>
       </div>
-      <span className="badge">{shipment.status}</span>
+      <span className="badge">{t(shipment.status)}</span>
       <div className="progress"><div style={{ width: `${getProgress(shipment)}%` }} /></div>
       {canSeeFinance && <strong>{money(calcNetProfit(shipment, exchangeRate))}</strong>}
     </button>
@@ -203,7 +204,7 @@ export function ProfitCard({ shipment, exchangeRate }) {
   return (
     <div className="profitCard">
       <b>{shipment.id} — {shipment.customer}</b>
-      <p>Sale: {money(calcSalesUsd(shipment, exchangeRate))} | Cost: {money(calcTotalCostUsd(shipment, exchangeRate))} | Margin: {margin.toFixed(1)}%</p>
+      <p>{t("Sale:")} {money(calcSalesUsd(shipment, exchangeRate))} {t("| Cost:")} {money(calcTotalCostUsd(shipment, exchangeRate))} {t("| Margin:")} {margin.toFixed(1)}%</p>
       <strong>{money(calcNetProfit(shipment, exchangeRate))}</strong>
       <div className="progress"><div style={{ width: `${Math.min(Math.max(margin, 3), 100)}%` }} /></div>
     </div>
@@ -222,17 +223,17 @@ export function PaymentSummaryBox({ shipment, exchangeRate }) {
 
   return (
     <div className="note mt">
-      <h3>Payments Status</h3>
+      <h3>{t("Payments Status")}</h3>
       <div className="detailGrid">
-        <p><b>Total Payables Paid:</b> {money(summary.payablePaid)}</p>
-        <p><b>Total Payables Remaining:</b> {money(summary.payableRemaining)}</p>
-        <p><b>Customer Collected:</b> {money(summary.receivablePaid)}</p>
-        <p><b>Customer Remaining:</b> {money(summary.receivableRemaining)}</p>
+        <p><b>{t("Total Payables Paid:")}</b> {money(summary.payablePaid)}</p>
+        <p><b>{t("Total Payables Remaining:")}</b> {money(summary.payableRemaining)}</p>
+        <p><b>{t("Customer Collected:")}</b> {money(summary.receivablePaid)}</p>
+        <p><b>{t("Customer Remaining:")}</b> {money(summary.receivableRemaining)}</p>
       </div>
       {rows.map((row) => (
         <div className="transportLine" key={row.type}>
-          <span>{row.label} — Due {money(row.due)} / Paid {money(row.paid)} / Remaining {money(row.remaining)}</span>
-          <b>{getPaymentStatusLabel(shipment, row.type, exchangeRate)}</b>
+          <span>{t(row.label)} {t("— Due")} {money(row.due)} {t("/ Paid")} {money(row.paid)} {t("/ Remaining")} {money(row.remaining)}</span>
+          <b>{t(getPaymentStatusLabel(shipment, row.type, exchangeRate))}</b>
         </div>
       ))}
     </div>
@@ -258,11 +259,11 @@ export function ReceivablesList({ shipments, exchangeRate, canManagePayments, de
 
   return (
     <div className="stackList">
-      <h3>Customer Receivables</h3>
+      <h3>{t("Customer Receivables")}</h3>
       <div className="detailGrid">
-        <p><b>Invoice Total:</b> {money(totals.invoice)}</p>
-        <p><b>Collected:</b> {money(totals.collected)}</p>
-        <p><b>Remaining:</b> {money(totals.remaining)}</p>
+        <p><b>{t("Invoice Total:")}</b> {money(totals.invoice)}</p>
+        <p><b>{t("Collected:")}</b> {money(totals.collected)}</p>
+        <p><b>{t("Remaining:")}</b> {money(totals.remaining)}</p>
       </div>
       {rows.map(({ shipment, summary, receipts }) => (
         <div className="note" key={`receivable-${shipment.id}`}>
@@ -271,21 +272,21 @@ export function ReceivablesList({ shipments, exchangeRate, canManagePayments, de
               <h3>{shipment.bookingNo && shipment.bookingNo !== "Not set" ? shipment.bookingNo : shipment.id}</h3>
               <p>{shipment.customer} — {shipment.pol} → {shipment.pod}</p>
             </div>
-            <button className="ghostBtn" onClick={() => onOpen(shipment)}>Open</button>
+            <button className="ghostBtn" onClick={() => onOpen(shipment)}>{t("Open")}</button>
           </div>
           <div className="detailGrid">
-            <p><b>Invoice Amount:</b> {money(summary.receivableDue)}</p>
-            <p><b>Collected:</b> {money(summary.receivablePaid)}</p>
-            <p><b>Remaining:</b> {money(summary.receivableRemaining)}</p>
-            <p><b>Status:</b> {getPaymentStatusLabel(shipment, "Customer Receipt", exchangeRate)}</p>
+            <p><b>{t("Invoice Amount:")}</b> {money(summary.receivableDue)}</p>
+            <p><b>{t("Collected:")}</b> {money(summary.receivablePaid)}</p>
+            <p><b>{t("Remaining:")}</b> {money(summary.receivableRemaining)}</p>
+            <p><b>{t("Status:")}</b> {t(getPaymentStatusLabel(shipment, "Customer Receipt", exchangeRate))}</p>
           </div>
-          {receipts.length === 0 && <p>No customer collections yet.</p>}
+          {receipts.length === 0 && <p>{t("No customer collections yet.")}</p>}
           {receipts.map((payment) => (
             <div className="transportLine" key={payment.id}>
-              <span>{payment.paidDate} — {money(payment.amount, payment.currency)} — {payment.note || "No note"}</span>
+              <span>{payment.paidDate} — {money(payment.amount, payment.currency)} — {payment.note || t("No note")}</span>
               <div className="actions">
-                <button className="ghostBtn" onClick={() => generateReceiptPdf(shipment, payment, exchangeRate)}>Generate Receipt</button>
-                {canManagePayments && <button className="dangerBtn" onClick={() => deletePayment(shipment.id, payment.id)}>Delete</button>}
+                <button className="ghostBtn" onClick={() => generateReceiptPdf(shipment, payment, exchangeRate)}>{t("Generate Receipt")}</button>
+                {canManagePayments && <button className="dangerBtn" onClick={() => deletePayment(shipment.id, payment.id)}>{t("Delete")}</button>}
               </div>
             </div>
           ))}
@@ -298,26 +299,26 @@ export function ReceivablesList({ shipments, exchangeRate, canManagePayments, de
 export function PaymentsList({ shipments, exchangeRate, canManagePayments, deletePayment, onEdit, onOpen }) {
   return (
     <div className="note">
-      <h3>Payments Overview</h3>
+      <h3>{t("Payments Overview")}</h3>
       <div className="miniList">
         {shipments.map((shipment) => {
           const summary = getPaymentSummary(shipment, exchangeRate);
           return (
             <div className="miniCard" key={shipment.id}>
               <b>{shipment.id} - {shipment.customer}</b>
-              <p>Payables paid: {money(summary.payablePaid)} / remaining: {money(summary.payableRemaining)}</p>
-              <p>Customer collected: {money(summary.receivablePaid)} / remaining: {money(summary.receivableRemaining)}</p>
+              <p>{t("Payables paid:")} {money(summary.payablePaid)} {t("/ remaining:")} {money(summary.payableRemaining)}</p>
+              <p>{t("Customer collected:")} {money(summary.receivablePaid)} {t("/ remaining:")} {money(summary.receivableRemaining)}</p>
               <div className="actions mt">
-                <button className="ghostBtn" onClick={() => onOpen(shipment)}>Open Shipment</button>
+                <button className="ghostBtn" onClick={() => onOpen(shipment)}>{t("Open Shipment")}</button>
               </div>
-              {getPayments(shipment).length === 0 && <p>No payment records.</p>}
+              {getPayments(shipment).length === 0 && <p>{t("No payment records.")}</p>}
               {getPayments(shipment).map((payment) => (
                 <div className="transportLine" key={payment.id}>
-                  <span>{payment.paidDate} - {payment.purchaseType} - {payment.company || "No company"} - {money(payment.amount, payment.currency || "USD")}</span>
+                  <span>{payment.paidDate} - {t(payment.purchaseType)} - {payment.company || t("No company")} - {money(payment.amount, payment.currency || "USD")}</span>
                   {canManagePayments && (
                     <div className="actions">
-                      {payment.purchaseType !== "Customer Receipt" && <button className="ghostBtn" onClick={() => onEdit(shipment.id, payment)}>Edit</button>}
-                      <button className="dangerBtn" onClick={() => deletePayment(shipment.id, payment.id)}>Delete</button>
+                      {payment.purchaseType !== "Customer Receipt" && <button className="ghostBtn" onClick={() => onEdit(shipment.id, payment)}>{t("Edit")}</button>}
+                      <button className="dangerBtn" onClick={() => deletePayment(shipment.id, payment.id)}>{t("Delete")}</button>
                     </div>
                   )}
                 </div>
@@ -333,16 +334,16 @@ export function PaymentsList({ shipments, exchangeRate, canManagePayments, delet
 export function TransportList({ shipments, deleteTransport, canSeeFinance }) {
   return (
     <div className="note">
-      <h3>Transport Costs by Shipment</h3>
+      <h3>{t("Transport Costs by Shipment")}</h3>
       <div className="miniList">
         {shipments.map((s) => (
           <div className="miniCard" key={s.id}>
             <b>{s.id} - {s.customer}</b>
-            <p>Total: {canSeeFinance ? money(calcTransportTry(s), "TRY") : "Hidden"} / {getTransports(s).length} records</p>
+            <p>{t("Total:")} {canSeeFinance ? money(calcTransportTry(s), "TRY") : t("Hidden")} / {getTransports(s).length} {t("records")}</p>
             {getTransports(s).map((t, index) => (
               <div className="transportLine" key={`${s.id}-transport-${index}`}>
-                <span>{t.company} - Trucks: {t.truckQty || 1} - VAT: {t.taxRate || 0}% - {canSeeFinance ? money(calcSingleTransportTry(t), "TRY") : "Hidden"}</span>
-                <button className="dangerBtn" onClick={() => deleteTransport(s.id, index)}>Delete</button>
+                <span>{t.company} {t("- Trucks:")} {t.truckQty || 1} {t("- VAT:")} {t.taxRate || 0}% - {canSeeFinance ? money(calcSingleTransportTry(t), "TRY") : t("Hidden")}</span>
+                <button className="dangerBtn" onClick={() => deleteTransport(s.id, index)}>{t("Delete")}</button>
               </div>
             ))}
           </div>
@@ -355,16 +356,16 @@ export function TransportList({ shipments, deleteTransport, canSeeFinance }) {
 export function ExpenseList({ shipments, deleteExpense, canEditCore }) {
   return (
     <div className="note">
-      <h3>Expenses by Shipment</h3>
+      <h3>{t("Expenses by Shipment")}</h3>
       <div className="miniList">
         {shipments.map((s) => (
           <div className="miniCard" key={s.id}>
             <b>{s.id} - {s.customer}</b>
-            <p>Total expenses: {money(calcExpensesUsd(s))}</p>
+            <p>{t("Total expenses:")} {money(calcExpensesUsd(s))}</p>
             {getExpenses(s).map((e, index) => (
               <div className="transportLine" key={`${s.id}-expense-${index}`}>
-                <span>{e.company || "No company"} - {e.type}: {e.description || "No description"} - {money(e.amountUsd)}</span>
-                {canEditCore && <button className="dangerBtn" onClick={() => deleteExpense(s.id, index)}>Delete</button>}
+                <span>{e.company || t("No company")} - {e.type}: {e.description || t("No description")} - {money(e.amountUsd)}</span>
+                {canEditCore && <button className="dangerBtn" onClick={() => deleteExpense(s.id, index)}>{t("Delete")}</button>}
               </div>
             ))}
           </div>

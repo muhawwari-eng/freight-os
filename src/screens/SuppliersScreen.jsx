@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 import { useState } from "react";
 import { FormField } from "../components/freightComponents";
 import { getExpenses, getShipmentFinancialLedger, getTransports, money } from "../utils/freight";
@@ -63,79 +64,79 @@ export function SuppliersScreen({ canEditCore, addSupplier, supplierForm, update
     <section className="panel operationalPage">
       <div className="panelHead">
         <div>
-          <h2>Companies</h2>
-          <p className="smallText">Carrier, agent, and supplier directory organized by business type.</p>
+          <h2>{t("Companies")}</h2>
+          <p className="smallText">{t("Carrier, agent, and supplier directory organized by business type.")}</p>
         </div>
       </div>
 
-      <div className="directoryTabs companyTabs" role="tablist" aria-label="Company type">
+      <div className="directoryTabs companyTabs" role="tablist" aria-label={t("Company type")}>
         {companyTabs.map((tab) => (
           <button key={tab.key} type="button" className={activeCategory === tab.key ? "active" : ""} onClick={() => selectCategory(tab.key)}>
-            <span>{tab.label}</span>
+            <span>{t(tab.label)}</span>
             <b>{suppliers.filter((supplier) => tab.types.includes(supplier.type || "Other")).length}</b>
           </button>
         ))}
       </div>
 
       <section className="opsMetrics compactMetrics">
-        <div><small>{activeTab.label}</small><b>{rows.length}</b></div>
-        <div><small>Active</small><b>{summary.active}</b></div>
-        <div><small>Recorded Cost</small><b>{money(summary.cost)}</b></div>
+        <div><small>{t(activeTab.label)}</small><b>{rows.length}</b></div>
+        <div><small>{t("Active")}</small><b>{summary.active}</b></div>
+        <div><small>{t("Recorded Cost")}</small><b>{money(summary.cost)}</b></div>
       </section>
 
       <div className="opsLayout">
         <div className="opsFormPanel">
-          <h3>Add Company</h3>
+          <h3>{t("Add Company")}</h3>
           {canEditCore ? (
             <form onSubmit={addSupplier}>
               <div className="formGrid one">
-                <FormField label="Company Name"><input value={supplierForm.name} onChange={(event) => updateSupplier("name", event.target.value)} /></FormField>
-                <FormField label="Company Type">
+                <FormField label={t("Company Name")}><input value={supplierForm.name} onChange={(event) => updateSupplier("name", event.target.value)} /></FormField>
+                <FormField label={t("Company Type")}>
                   <select value={supplierForm.type} onChange={(event) => selectCategory(event.target.value)}>
-                    <option value="Shipping Line">Shipping Line</option>
-                    <option value="Airline">Airline</option>
-                    <option value="Road Transport">Road Transport</option>
-                    <option value="Local Transport">Local Transport</option>
-                    <option value="Agent">Agent</option>
-                    <option value="Operation Supplier">Supplier</option>
-                    <option value="Other">Other</option>
+                    <option value="Shipping Line">{t("Shipping Line")}</option>
+                    <option value="Airline">{t("Airline")}</option>
+                    <option value="Road Transport">{t("Road Transport")}</option>
+                    <option value="Local Transport">{t("Local Transport")}</option>
+                    <option value="Agent">{t("Agent")}</option>
+                    <option value="Operation Supplier">{t("Supplier")}</option>
+                    <option value="Other">{t("Other")}</option>
                   </select>
                 </FormField>
-                <FormField label="Contact Person"><input value={supplierForm.contact} onChange={(event) => updateSupplier("contact", event.target.value)} /></FormField>
-                <FormField label="Phone"><input value={supplierForm.phone} onChange={(event) => updateSupplier("phone", event.target.value)} /></FormField>
-                <FormField label="Email"><input type="email" value={supplierForm.email} onChange={(event) => updateSupplier("email", event.target.value)} /></FormField>
-                <FormField label="Note"><input value={supplierForm.note} onChange={(event) => updateSupplier("note", event.target.value)} /></FormField>
+                <FormField label={t("Contact Person")}><input value={supplierForm.contact} onChange={(event) => updateSupplier("contact", event.target.value)} /></FormField>
+                <FormField label={t("Phone")}><input value={supplierForm.phone} onChange={(event) => updateSupplier("phone", event.target.value)} /></FormField>
+                <FormField label={t("Email")}><input type="email" value={supplierForm.email} onChange={(event) => updateSupplier("email", event.target.value)} /></FormField>
+                <FormField label={t("Note")}><input value={supplierForm.note} onChange={(event) => updateSupplier("note", event.target.value)} /></FormField>
               </div>
-              <button className="saveBtn mt" type="submit">Add Company</button>
+              <button className="saveBtn mt" type="submit">{t("Add Company")}</button>
             </form>
-          ) : <p className="smallText">You have read-only access to this directory.</p>}
+          ) : <p className="smallText">{t("You have read-only access to this directory.")}</p>}
         </div>
 
         <div className="opsListPanel">
           <div className="opsToolbar singleSearch">
-            <FormField label={`Search ${activeTab.label}`}><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Company, contact, email..." /></FormField>
+            <FormField label={t("Search") + " / " + t(activeTab.label)}><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Company, contact, email...")} /></FormField>
           </div>
           <div className="opsCardGrid">
             {rows.map(({ supplier, profile }) => (
               <div className="opsCard" key={supplier.id}>
                 <div className="opsCardHead">
-                  <div><b>{supplier.name}</b><p>{supplier.type || "Other"}{supplier.contact ? ` | ${supplier.contact}` : ""}</p></div>
-                  <span className="badge">{profile.totalActivity} activity</span>
+                  <div><b>{supplier.name}</b><p>{supplier.type || t("Other")}{supplier.contact ? ` | ${supplier.contact}` : ""}</p></div>
+                  <span className="badge">{profile.totalActivity} {t("activity")}</span>
                 </div>
-                <p>{supplier.email || "No email"}{supplier.phone ? ` | ${supplier.phone}` : ""}</p>
+                <p>{supplier.email || t("No email")}{supplier.phone ? ` | ${supplier.phone}` : ""}</p>
                 {supplier.note && <p>{supplier.note}</p>}
                 <div className="customer360Metrics">
-                  <span><small>Files</small><b>{profile.activityShipments.length}</b></span>
-                  <span><small>Transport</small><b>{profile.transportRows.length}</b></span>
-                  <span><small>Cost</small><b>{money(profile.carrierCost + profile.expenseCost)}</b></span>
+                  <span><small>{t("Files")}</small><b>{profile.activityShipments.length}</b></span>
+                  <span><small>{t("Transport")}</small><b>{profile.transportRows.length}</b></span>
+                  <span><small>{t("Cost")}</small><b>{money(profile.carrierCost + profile.expenseCost)}</b></span>
                 </div>
                 <div className="customerShipments">
-                  {profile.activityShipments.slice(0, 3).map((shipment) => <button key={shipment.id} type="button" onClick={() => openShipmentDetails?.(shipment)}>{shipment.id} | {shipment.customer} | {shipment.status}</button>)}
+                  {profile.activityShipments.slice(0, 3).map((shipment) => <button key={shipment.id} type="button" onClick={() => openShipmentDetails?.(shipment)}>{shipment.id} | {shipment.customer} | {t(shipment.status)}</button>)}
                 </div>
-                {role === "admin" && <button className="dangerBtn mt" onClick={() => deleteSupplier(supplier.id)}>Delete</button>}
+                {role === "admin" && <button className="dangerBtn mt" onClick={() => deleteSupplier(supplier.id)}>{t("Delete")}</button>}
               </div>
             ))}
-            {rows.length === 0 && <div className="emptyState"><b>No companies found.</b><p>Add a company or try another search.</p></div>}
+            {rows.length === 0 && <div className="emptyState"><b>{t("No companies found.")}</b><p>{t("Add a company or try another search.")}</p></div>}
           </div>
         </div>
       </div>

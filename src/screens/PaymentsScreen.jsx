@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 import { useMemo, useState } from "react";
 import { FormField } from "../components/freightComponents";
 import { getPaymentSummary, getPayments, money, paymentAmountUsd } from "../utils/freight";
@@ -58,109 +59,109 @@ export function PaymentsScreen({ canManagePayments, addPaymentToShipment, paymen
     <section className="panel operationalPage">
       <div className="panelHead">
         <div>
-          <h2>Payments & Purchases</h2>
-          <p className="smallText">Supplier payments, carrier purchases, local costs, expenses, and customer receipts in one workspace.</p>
+          <h2>{t("Payments & Purchases")}</h2>
+          <p className="smallText">{t("Supplier payments, carrier purchases, local costs, expenses, and customer receipts in one workspace.")}</p>
         </div>
       </div>
 
       <section className="opsMetrics">
-        <div><small>Payables Due</small><b>{money(summary.payableDue)}</b></div>
-        <div><small>Paid Out</small><b>{money(summary.payablePaid)}</b></div>
-        <div><small>Remaining</small><b>{money(summary.payableRemaining)}</b></div>
-        <div><small>Collected</small><b>{money(summary.receivablePaid)}</b></div>
+        <div><small>{t("Payables Due")}</small><b>{money(summary.payableDue)}</b></div>
+        <div><small>{t("Paid Out")}</small><b>{money(summary.payablePaid)}</b></div>
+        <div><small>{t("Remaining")}</small><b>{money(summary.payableRemaining)}</b></div>
+        <div><small>{t("Collected")}</small><b>{money(summary.receivablePaid)}</b></div>
       </section>
 
       <div className="opsLayout">
         <div className="opsFormPanel">
-          <h3>{editingPayment ? "Edit Payment" : "Record Payment"}</h3>
+          <h3>{editingPayment ? t("Edit Payment") : t("Record Payment")}</h3>
           {canManagePayments ? (
             <form onSubmit={addPaymentToShipment}>
               <div className="formGrid one">
-                <FormField label="Shipment"><select value={paymentForm.shipmentId} onChange={(e) => updatePayment("shipmentId", e.target.value)} disabled={Boolean(editingPayment)}><option value="">Select Shipment</option>{shipments.map((shipment) => <option key={shipment.id} value={shipment.id}>{shipment.id} - {shipment.customer}</option>)}</select></FormField>
-                <FormField label="Payment / Purchase Type"><select value={paymentForm.purchaseType} onChange={(e) => updatePurchaseType(e.target.value)}><option value="Ocean Freight">Ocean Freight</option><option value="Local Transport">Local Transport</option><option value="Expense">Expense</option><option value="Other">Other</option></select></FormField>
-                <FormField label="Company / Party">
+                <FormField label={t("Shipment")}><select value={paymentForm.shipmentId} onChange={(e) => updatePayment("shipmentId", e.target.value)} disabled={Boolean(editingPayment)}><option value="">{t("Select Shipment")}</option>{shipments.map((shipment) => <option key={shipment.id} value={shipment.id}>{shipment.id} - {shipment.customer}</option>)}</select></FormField>
+                <FormField label={t("Payment / Purchase Type")}><select value={paymentForm.purchaseType} onChange={(e) => updatePurchaseType(e.target.value)}><option value="Ocean Freight">{t("Ocean Freight")}</option><option value="Local Transport">{t("Local Transport")}</option><option value="Expense">{t("Expense")}</option><option value="Other">{t("Other")}</option></select></FormField>
+                <FormField label={t("Company / Party")}>
                   <select value={paymentForm.company} onChange={(e) => updatePayment("company", e.target.value)}>
-                    <option value="">Select Company</option>
+                    <option value="">{t("Select Company")}</option>
                     {selectableCompanyOptions.map((company) => <option key={company.id} value={company.name}>{company.name} - {company.type}</option>)}
                   </select>
                 </FormField>
-                <FormField label="Amount"><input type="number" step="0.01" value={paymentForm.amount} onChange={(e) => updatePayment("amount", e.target.value)} /></FormField>
-                <FormField label="Currency"><select value={paymentForm.currency} onChange={(e) => updatePayment("currency", e.target.value)}><option value="USD">USD</option><option value="TRY">TRY</option><option value="EUR">EUR</option></select></FormField>
-                <FormField label="FX Rate to USD"><input type="number" step="0.0001" value={paymentForm.fxRate || activeFxRate} onChange={(e) => updatePayment("fxRate", e.target.value)} /></FormField>
-                <FormField label="Payment Date"><input type="date" value={paymentForm.paidDate} onChange={(e) => updatePayment("paidDate", e.target.value)} /></FormField>
-                <FormField label="Note"><input value={paymentForm.note} onChange={(e) => updatePayment("note", e.target.value)} /></FormField>
+                <FormField label={t("Amount")}><input type="number" step="0.01" value={paymentForm.amount} onChange={(e) => updatePayment("amount", e.target.value)} /></FormField>
+                <FormField label={t("Currency")}><select value={paymentForm.currency} onChange={(e) => updatePayment("currency", e.target.value)}><option value="USD">{t("USD")}</option><option value="TRY">{t("TRY")}</option><option value="EUR">{t("EUR")}</option></select></FormField>
+                <FormField label={t("FX Rate to USD")}><input type="number" step="0.0001" value={paymentForm.fxRate || activeFxRate} onChange={(e) => updatePayment("fxRate", e.target.value)} /></FormField>
+                <FormField label={t("Payment Date")}><input type="date" value={paymentForm.paidDate} onChange={(e) => updatePayment("paidDate", e.target.value)} /></FormField>
+                <FormField label={t("Note")}><input value={paymentForm.note} onChange={(e) => updatePayment("note", e.target.value)} /></FormField>
               </div>
               <div className="actions">
-                <button className="saveBtn" type="submit">{editingPayment ? "Save Payment Changes" : "Add Payment Record"}</button>
-                {editingPayment && <button className="ghostBtn" type="button" onClick={cancelEditPayment}>Cancel Edit</button>}
+                <button className="saveBtn" type="submit">{editingPayment ? t("Save Payment Changes") : t("Add Payment Record")}</button>
+                {editingPayment && <button className="ghostBtn" type="button" onClick={cancelEditPayment}>{t("Cancel Edit")}</button>}
               </div>
             </form>
           ) : (
-            <div className="note"><p>You can view payments, but only admin can add, edit, or delete payment records.</p></div>
+            <div className="note"><p>{t("You can view payments, but only admin can add, edit, or delete payment records.")}</p></div>
           )}
         </div>
 
         <div className="opsListPanel">
           <div className="opsToolbar paymentsToolbar">
-            <FormField label="Search"><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Shipment, supplier, customer, note..." /></FormField>
-            <FormField label="Flow">
+            <FormField label={t("Search")}><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Shipment, supplier, customer, note...")} /></FormField>
+            <FormField label={t("Flow")}>
               <select value={flowFilter} onChange={(event) => setFlowFilter(event.target.value)}>
-                <option value="payables">Paid Out</option>
-                <option value="collections">Collected In</option>
-                <option value="all">All</option>
+                <option value="payables">{t("Paid Out")}</option>
+                <option value="collections">{t("Collected In")}</option>
+                <option value="all">{t("All")}</option>
               </select>
             </FormField>
-            <FormField label="Type">
+            <FormField label={t("Type")}>
               <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
-                {paymentTypes.map((type) => <option key={type} value={type}>{type === "all" ? "All Types" : type}</option>)}
+                {paymentTypes.map((type) => <option key={type} value={type}>{type === "all" ? t("All Types") : type}</option>)}
               </select>
             </FormField>
           </div>
 
           <section className="opsMetrics compactOpsMetrics">
-            <div><small>Filtered Records</small><b>{filteredSummary.count}</b></div>
-            <div><small>Paid Out</small><b>{money(filteredSummary.out)}</b></div>
-            <div><small>Collected In</small><b>{money(filteredSummary.in)}</b></div>
-            <div><small>Net Cash</small><b>{money(filteredSummary.in - filteredSummary.out)}</b></div>
+            <div><small>{t("Filtered Records")}</small><b>{filteredSummary.count}</b></div>
+            <div><small>{t("Paid Out")}</small><b>{money(filteredSummary.out)}</b></div>
+            <div><small>{t("Collected In")}</small><b>{money(filteredSummary.in)}</b></div>
+            <div><small>{t("Net Cash")}</small><b>{money(filteredSummary.in - filteredSummary.out)}</b></div>
           </section>
 
           <div className="tableWrap">
             <table>
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>Shipment</th>
-                  <th>Customer</th>
-                  <th>Type</th>
-                  <th>Company / Party</th>
-                  <th>Amount</th>
-                  <th>USD Value</th>
-                  <th>Note</th>
-                  <th>Actions</th>
+                  <th>{t("Date")}</th>
+                  <th>{t("Shipment")}</th>
+                  <th>{t("Customer")}</th>
+                  <th>{t("Type")}</th>
+                  <th>{t("Company / Party")}</th>
+                  <th>{t("Amount")}</th>
+                  <th>{t("USD Value")}</th>
+                  <th>{t("Note")}</th>
+                  <th>{t("Actions")}</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredRows.map(({ shipment, payment, amountUsd, flow }) => (
                   <tr key={payment.id}>
-                    <td>{payment.paidDate || "No date"}</td>
+                    <td>{payment.paidDate || t("No date")}</td>
                     <td><button className="linkBtn" type="button" onClick={() => openShipmentDetails(shipment)}>{shipment.id}</button></td>
                     <td>{shipment.customer}</td>
-                    <td><span className={flow === "in" ? "badge" : "paymentBadge"}>{payment.purchaseType}</span></td>
-                    <td>{payment.company || "No company"}</td>
+                    <td><span className={flow === "in" ? "badge" : "paymentBadge"}>{t(payment.purchaseType)}</span></td>
+                    <td>{payment.company || t("No company")}</td>
                     <td>{money(payment.amount, payment.currency || "USD")}</td>
                     <td><b>{money(amountUsd)}</b></td>
                     <td>{payment.note || ""}</td>
                     <td>
                       {canManagePayments && (
                         <div className="actions">
-                          {payment.purchaseType !== "Customer Receipt" && <button className="ghostBtn" onClick={() => startEditPayment(shipment.id, payment)}>Edit</button>}
-                          <button className="dangerBtn" onClick={() => deletePayment(shipment.id, payment.id)}>Delete</button>
+                          {payment.purchaseType !== "Customer Receipt" && <button className="ghostBtn" onClick={() => startEditPayment(shipment.id, payment)}>{t("Edit")}</button>}
+                          <button className="dangerBtn" onClick={() => deletePayment(shipment.id, payment.id)}>{t("Delete")}</button>
                         </div>
                       )}
                     </td>
                   </tr>
                 ))}
-                {filteredRows.length === 0 && <tr><td colSpan="9">No payment records found.</td></tr>}
+                {filteredRows.length === 0 && <tr><td colSpan="9">{t("No payment records found.")}</td></tr>}
               </tbody>
             </table>
           </div>

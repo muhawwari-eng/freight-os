@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { OperationCenter } from "./screens/OperationCenter";
 import { generateOperationChecklist, operationReminderCandidates, operationStatus } from "./utils/operations";
-import "./index.css";
+import "./styles/fsc-workspace.css";
 
 export function Preview() {
   const date = (hours) => new Date(Date.now() + hours * 3600000).toISOString();

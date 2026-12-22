@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ReportsWorkspace } from "./screens/ReportsWorkspace";
-import "./index.css";
+import "./styles/fsc-workspace.css";
 
 const shipments = [
   { id: "DEMO-001", customer: "Demo Customer A", line: "Demo Supplier", bookingNo: "BOOK-1001", entryDate: "2026-01-01",

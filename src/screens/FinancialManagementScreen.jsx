@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSmallScreen } from "../utils/responsive";
 import { SupplierSettlement } from "./SupplierSettlement";
@@ -20,7 +21,7 @@ function FinanceDrawer({ title, children, onClose }) {
     return () => dialog.close();
   }, []);
   return <dialog ref={ref} className="financeDrawer" aria-labelledby="finance-drawer-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
-    <header><h2 id="finance-drawer-title">{title}</h2><button type="button" className="ghostBtn" title="Close" aria-label="Close panel" onClick={onClose}>×</button></header>
+    <header><h2 id="finance-drawer-title">{t(title)}</h2><button type="button" className="ghostBtn" title={t("Close")} aria-label={t("Close panel")} onClick={onClose}>×</button></header>
     <div className="financeDrawerBody">{children}</div>
   </dialog>;
 }
@@ -31,30 +32,30 @@ function PaymentRecords({ shipment, activeFxRate, canManagePayments, onSave, onD
   const update = (field, value) => setDraft((previous) => ({ ...previous, [field]: value }));
   return (
     <div className="financeLedger">
-      <h3>Payment Records</h3>
+      <h3>{t("Payment Records")}</h3>
       <div className="tableWrap"><table className="mobileRecordTable">
-        <thead><tr><th>Date</th><th>Party</th><th>Type</th><th>Amount</th><th>USD</th><th>Action</th></tr></thead>
+        <thead><tr><th>{t("Date")}</th><th>{t("Party")}</th><th>{t("Type")}</th><th>{t("Amount")}</th><th>{t("USD")}</th><th>{t("Action")}</th></tr></thead>
         <tbody>{payments.map((payment) => <tr key={payment.id}>
-          <td data-label="Date">{payment.paidDate}</td><td data-label="Party">{payment.company}</td><td data-label="Type">{payment.purchaseType}</td>
-          <td data-label="Amount">{money(payment.amount, payment.currency || "USD")}</td><td data-label="USD">{money(paymentAmountUsd(payment, shipment, activeFxRate))}</td>
-          <td data-label="Action"><div className="actions">
-            {canManagePayments && <><button type="button" className="ghostBtn" disabled={shipment.financialClosed} onClick={() => setDraft({ ...payment, fxRate: payment.fxRate || activeFxRate })}>Edit</button>
-              <button type="button" className="dangerBtn" disabled={shipment.financialClosed} onClick={() => onDelete(shipment.id, payment.id)}>Delete</button></>}
-            {payment.purchaseType === "Customer Receipt" && <button type="button" className="ghostBtn" onClick={() => generateReceiptPdf(shipment, payment, activeFxRate)}>Receipt</button>}
+          <td data-label={t("Date")} data-field="date">{payment.paidDate}</td><td data-label={t("Party")} data-field="party">{payment.company}</td><td data-label={t("Type")} data-field="type">{t(payment.purchaseType)}</td>
+          <td data-label={t("Amount")} data-field="amount">{money(payment.amount, payment.currency || "USD")}</td><td data-label={t("USD")} data-field="usd">{money(paymentAmountUsd(payment, shipment, activeFxRate))}</td>
+          <td data-label={t("Action")} data-field="action"><div className="actions">
+            {canManagePayments && <><button type="button" className="ghostBtn" disabled={shipment.financialClosed} onClick={() => setDraft({ ...payment, fxRate: payment.fxRate || activeFxRate })}>{t("Edit")}</button>
+              <button type="button" className="dangerBtn" disabled={shipment.financialClosed} onClick={() => onDelete(shipment.id, payment.id)}>{t("Delete")}</button></>}
+            {payment.purchaseType === "Customer Receipt" && <button type="button" className="ghostBtn" onClick={() => generateReceiptPdf(shipment, payment, activeFxRate)}>{t("Receipt")}</button>}
           </div></td>
         </tr>)}
-        {!payments.length && <tr><td colSpan="6">No payments recorded.</td></tr>}</tbody>
+        {!payments.length && <tr><td colSpan="6">{t("No payments recorded.")}</td></tr>}</tbody>
       </table></div>
       {draft && payments.some((payment) => payment.id === draft.id) && <form onSubmit={(event) => { event.preventDefault(); if (onSave(shipment.id, draft.id, draft)) setDraft(null); }}>
-        <h4>Edit Payment</h4>
+        <h4>{t("Edit Payment")}</h4>
         <div className="formGrid">
-          <FormField label="Amount"><input required type="number" min="0.01" step="0.01" value={draft.amount} onChange={(event) => update("amount", event.target.value)} /></FormField>
-          <FormField label="Currency"><select value={draft.currency || "USD"} onChange={(event) => update("currency", event.target.value)}>{["USD", "TRY", "EUR"].map((currency) => <option key={currency}>{currency}</option>)}</select></FormField>
-          <FormField label="FX Rate to USD"><input required type="number" min="0.0001" step="0.0001" value={draft.fxRate} onChange={(event) => update("fxRate", event.target.value)} /></FormField>
-          <FormField label="Payment Date"><input required type="date" value={draft.paidDate || ""} onChange={(event) => update("paidDate", event.target.value)} /></FormField>
-          <FormField label="Note"><input value={draft.note || ""} onChange={(event) => update("note", event.target.value)} /></FormField>
+          <FormField label={t("Amount")}><input required type="number" min="0.01" step="0.01" value={draft.amount} onChange={(event) => update("amount", event.target.value)} /></FormField>
+          <FormField label={t("Currency")}><select value={draft.currency || "USD"} onChange={(event) => update("currency", event.target.value)}>{["USD", "TRY", "EUR"].map((currency) => <option key={currency} value={currency}>{t(currency)}</option>)}</select></FormField>
+          <FormField label={t("FX Rate to USD")}><input required type="number" min="0.0001" step="0.0001" value={draft.fxRate} onChange={(event) => update("fxRate", event.target.value)} /></FormField>
+          <FormField label={t("Payment Date")}><input required type="date" value={draft.paidDate || ""} onChange={(event) => update("paidDate", event.target.value)} /></FormField>
+          <FormField label={t("Note")}><input value={draft.note || ""} onChange={(event) => update("note", event.target.value)} /></FormField>
         </div>
-        <div className="actions mt"><button className="saveBtn" disabled={shipment.financialClosed}>Save Payment</button><button type="button" className="ghostBtn" onClick={() => setDraft(null)}>Cancel</button></div>
+        <div className="actions mt"><button className="saveBtn" disabled={shipment.financialClosed}>{t("Save Payment")}</button><button type="button" className="ghostBtn" onClick={() => setDraft(null)}>{t("Cancel")}</button></div>
       </form>}
     </div>
   );
@@ -83,55 +84,55 @@ function InvoiceTable({ title, rows, canManagePayments, onEdit, onDelete, onAppr
 
   return (
     <div className="financeLedger">
-      <h3>{title}</h3>
+      <h3>{t(title)}</h3>
       <div className="tableWrap">
         <table className="compactTable mobileRecordTable">
           <thead>
             <tr>
-              <th>Invoice</th>
-              <th>Date</th>
-              <th>Party</th>
-              <th>Category</th>
-              <th>Kind</th>
-              <th>Qty</th>
-              <th>Approval</th>
-              <th>Tax</th>
-              <th>Total USD</th>
-              <th>Paid USD</th>
-              <th>Balance USD</th>
-              <th>Status</th>
-              {hasActions && <th>Action</th>}
+              <th>{t("Invoice")}</th>
+              <th>{t("Date")}</th>
+              <th>{t("Party")}</th>
+              <th>{t("Category")}</th>
+              <th>{t("Kind")}</th>
+              <th>{t("Qty")}</th>
+              <th>{t("Approval")}</th>
+              <th>{t("Tax")}</th>
+              <th>{t("Total USD")}</th>
+              <th>{t("Paid USD")}</th>
+              <th>{t("Balance USD")}</th>
+              <th>{t("Status")}</th>
+              {hasActions && <th>{t("Action")}</th>}
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.id}>
-                <td data-label="Invoice">
-                  <b>{row.invoiceNo || "Not set"}</b>
-                  {row.autoGenerated && <small className="systemTag">Calculated</small>}
+                <td data-label={t("Invoice")} data-field="invoice">
+                  <b>{row.invoiceNo || t("Not set")}</b>
+                  {row.autoGenerated && <small className="systemTag">{t("Calculated")}</small>}
                 </td>
-                <td data-label="Date">{row.invoiceDate || "Not set"}</td>
-                <td data-label="Party">{row.party || "Not set"}</td>
-                <td data-label="Category">{row.category}</td>
-                <td data-label="Kind">{row.adjustmentKind || "Invoice"}</td>
-                <td data-label="Qty">{Number(row.quantity || 1)}</td>
-                <td data-label="Approval"><span className={row.approvalStatus === "Pending" ? "paymentBadge" : "badge"}>{row.approvalStatus || "Approved"}</span></td>
-                <td data-label="Tax">{Number(row.taxRate || 0)}%</td>
-                <td data-label="Total USD">{money(row.totalUsd)}</td>
-                <td data-label="Paid USD">{money(row.paidUsd)}</td>
-                <td data-label="Balance USD">{money(row.remainingUsd)}</td>
-                <td data-label="Status"><span className={`ledgerStatus ${row.status.replaceAll(" ", "").toLowerCase()}`}>{row.status}</span></td>
+                <td data-label={t("Date")} data-field="date">{row.invoiceDate || t("Not set")}</td>
+                <td data-label={t("Party")} data-field="party">{row.party || t("Not set")}</td>
+                <td data-label={t("Category")} data-field="category">{t(row.category)}</td>
+                <td data-label={t("Kind")} data-field="kind">{t(row.adjustmentKind || "Invoice")}</td>
+                <td data-label={t("Qty")} data-field="qty">{Number(row.quantity || 1)}</td>
+                <td data-label={t("Approval")} data-field="approval"><span className={row.approvalStatus === "Pending" ? "paymentBadge" : "badge"}>{t(row.approvalStatus || "Approved")}</span></td>
+                <td data-label={t("Tax")} data-field="tax">{Number(row.taxRate || 0)}%</td>
+                <td data-label={t("Total USD")} data-field="total-usd">{money(row.totalUsd)}</td>
+                <td data-label={t("Paid USD")} data-field="paid-usd">{money(row.paidUsd)}</td>
+                <td data-label={t("Balance USD")} data-field="balance-usd">{money(row.remainingUsd)}</td>
+                <td data-label={t("Status")} data-field="status"><span className={`ledgerStatus ${row.status.replaceAll(" ", "").toLowerCase()}`}>{t(row.status)}</span></td>
                 {hasActions && (
-                  <td data-label="Action">
+                  <td data-label={t("Action")} data-field="action">
                     <div className="actions">
-                      {canManagePayments && <><button className="ghostBtn" type="button" disabled={locked} onClick={() => onEdit(row)}>Edit</button><button className="ghostBtn" type="button" disabled={locked || row.remainingUsd <= 0.01} onClick={() => onPay(row)}>{row.invoiceType === "Sale" ? "Collect" : "Pay"}</button></>}
-                      {row.attachmentDataUrl && <a className="ghostBtn" href={row.attachmentDataUrl} download={row.attachmentName || "invoice-attachment"} onClick={(event) => event.stopPropagation()}>File</a>}
+                      {canManagePayments && <><button className="ghostBtn" type="button" disabled={locked} onClick={() => onEdit(row)}>{t("Edit")}</button><button className="ghostBtn" type="button" disabled={locked || row.remainingUsd <= 0.01} onClick={() => onPay(row)}>{row.invoiceType === "Sale" ? t("Collect") : t("Pay")}</button></>}
+                      {row.attachmentDataUrl && <a className="ghostBtn" href={row.attachmentDataUrl} download={row.attachmentName || "invoice-attachment"} onClick={(event) => event.stopPropagation()}>{t("File")}</a>}
                       {row.invoiceType === "Sale" && row.payments.map((payment) => (
-                        <button className="ghostBtn" type="button" key={payment.id} onClick={() => onReceipt?.(payment)}>Receipt</button>
+                        <button className="ghostBtn" type="button" key={payment.id} onClick={() => onReceipt?.(payment)}>{t("Receipt")}</button>
                       ))}
-                      {canManagePayments && row.approvalStatus === "Pending" && <button className="saveBtn" type="button" disabled={locked} onClick={() => onApprove(row.id)}>Approve</button>}
+                      {canManagePayments && row.approvalStatus === "Pending" && <button className="saveBtn" type="button" disabled={locked} onClick={() => onApprove(row.id)}>{t("Approve")}</button>}
                       {canManagePayments && !row.autoGenerated && (
-                        <button className="dangerBtn" type="button" disabled={locked} onClick={() => onDelete(row.id)}>Delete</button>
+                        <button className="dangerBtn" type="button" disabled={locked} onClick={() => onDelete(row.id)}>{t("Delete")}</button>
                       )}
                     </div>
                   </td>
@@ -139,7 +140,7 @@ function InvoiceTable({ title, rows, canManagePayments, onEdit, onDelete, onAppr
               </tr>
             ))}
             {rows.length === 0 && (
-              <tr><td colSpan={hasActions ? 13 : 12}>No invoices recorded.</td></tr>
+              <tr><td colSpan={hasActions ? 13 : 12}>{t("No invoices recorded.")}</td></tr>
             )}
           </tbody>
         </table>
@@ -276,7 +277,7 @@ export function FinancialManagementScreen({ hideSales = false, saveSupplierSettl
   function attachInvoiceFile(file) {
     if (!file) return;
     if (file.size > 4 * 1024 * 1024) {
-      alert("Invoice attachment is too large. Please upload files up to 4 MB.");
+      alert(t("Invoice attachment is too large. Please upload files up to 4 MB."));
       return;
     }
     attachmentReader.current?.abort();
@@ -296,7 +297,7 @@ export function FinancialManagementScreen({ hideSales = false, saveSupplierSettl
     event.preventDefault();
     if (!shipment) return;
     if (!invoiceForm.party.trim() || !invoiceForm.amount) {
-      alert("Please enter party and amount.");
+      alert(t("Please enter party and amount."));
       return;
     }
     saveFinancialInvoice(shipment.id, invoiceForm, editingInvoiceId, calculatedInvoiceId);
@@ -337,7 +338,7 @@ export function FinancialManagementScreen({ hideSales = false, saveSupplierSettl
   function submitPayment(event) {
     event.preventDefault();
     if (!shipment || !paymentForm.invoiceId || !paymentForm.amount) {
-      alert("Please select invoice and enter amount.");
+      alert(t("Please select invoice and enter amount."));
       return;
     }
     const invoice = ledger.rows.find((row) => row.id === paymentForm.invoiceId);
@@ -350,7 +351,7 @@ export function FinancialManagementScreen({ hideSales = false, saveSupplierSettl
 
   function selectShipment(id) {
     if (id === shipmentId) { if (smallScreen) filePicker.current.open = false; return; }
-    if (drawer && !confirm("Switch files and discard the open form?")) return;
+    if (drawer && !confirm(t("Switch files and discard the open form?"))) return;
     setSelectedShipmentId(id);
     if (smallScreen) filePicker.current.open = false;
     attachmentReader.current?.abort();
@@ -393,114 +394,114 @@ export function FinancialManagementScreen({ hideSales = false, saveSupplierSettl
     <section className="panel financeManagement">
       <div className="panelHead">
         <div>
-          <h2>Financial Management</h2>
-          <p className="smallText">Invoices, payments, and shipment profitability in one financial file.</p>
+          <h2>{t("Financial Management")}</h2>
+          <p className="smallText">{t("Invoices, payments, and shipment profitability in one financial file.")}</p>
         </div>
         {shipment && !hideSales && (
-          <details className="financeExportDisclosure" open={!smallScreen || undefined}><summary>File Exports</summary><div className="actions">
-            <button className="ghostBtn" type="button" onClick={() => generateProfitReportPdf(shipment, activeFxRate)}>Profit Report PDF</button>
-            <button className="saveBtn" type="button" onClick={() => generateInvoicePdf(shipment, activeFxRate)}>Customer Invoice PDF</button>
+          <details className="financeExportDisclosure" open={!smallScreen || undefined}><summary>{t("File Exports")}</summary><div className="actions">
+            <button className="ghostBtn" type="button" onClick={() => generateProfitReportPdf(shipment, activeFxRate)}>{t("Profit Report PDF")}</button>
+            <button className="saveBtn" type="button" onClick={() => generateInvoicePdf(shipment, activeFxRate)}>{t("Customer Invoice PDF")}</button>
           </div></details>
         )}
       </div>
 
-      <div className="financeGlobalActions">{canManagePayments && <><button type="button" className="ghostBtn" onClick={() => setDrawer("supplier")}>Settle Supplier Account</button>{!hideSales && <button type="button" className="ghostBtn" onClick={() => setDrawer("customer")}>Collect Customer Account</button>}</>}</div>
-      {canManagePayments && ["supplier", "customer"].includes(drawer) && <FinanceDrawer title={drawer === "customer" ? "Customer Account Collection" : "Supplier Account Settlement"} onClose={() => setDrawer("")}><SupplierSettlement openInitially incoming={drawer === "customer"} shipments={shipments} activeFxRate={activeFxRate} onSave={saveSupplierSettlement} onCancel={cancelSupplierSettlement} /></FinanceDrawer>}
+      <div className="financeGlobalActions">{canManagePayments && <><button type="button" className="ghostBtn" onClick={() => setDrawer("supplier")}>{t("Settle Supplier Account")}</button>{!hideSales && <button type="button" className="ghostBtn" onClick={() => setDrawer("customer")}>{t("Collect Customer Account")}</button>}</>}</div>
+      {canManagePayments && ["supplier", "customer"].includes(drawer) && <FinanceDrawer title={drawer === "customer" ? t("Customer Account Collection") : t("Supplier Account Settlement")} onClose={() => setDrawer("")}><SupplierSettlement openInitially incoming={drawer === "customer"} shipments={shipments} activeFxRate={activeFxRate} onSave={saveSupplierSettlement} onCancel={cancelSupplierSettlement} /></FinanceDrawer>}
       <div className="financeWorkbench"><aside className="financeShipmentPicker">
-        <details ref={filePicker} className="financeFileDisclosure" open={!smallScreen || undefined}><summary><b>{shipment?.id || "Choose Shipment"}</b><span>Change File / Search</span></summary>
+        <details ref={filePicker} className="financeFileDisclosure" open={!smallScreen || undefined}><summary><b>{shipment?.id || t("Choose Shipment")}</b><span>{t("Change File / Search")}</span></summary>
         <div className="financePickerFilters">
-          <FormField label="Search File"><input value={shipmentPickerFilters.query} onChange={(event) => updateShipmentPickerFilter("query", event.target.value)} placeholder="Shipment, customer, booking, route..." /></FormField>
-          <FormField label="Entry Month"><input type="month" value={shipmentPickerFilters.month} onChange={(event) => updateShipmentPickerFilter("month", event.target.value)} /></FormField>
-          <FormField label="Customer">
+          <FormField label={t("Search File")}><input value={shipmentPickerFilters.query} onChange={(event) => updateShipmentPickerFilter("query", event.target.value)} placeholder={t("Shipment, customer, booking, route...")} /></FormField>
+          <FormField label={t("Entry Month")}><input type="month" value={shipmentPickerFilters.month} onChange={(event) => updateShipmentPickerFilter("month", event.target.value)} /></FormField>
+          <FormField label={t("Customer")}>
             <select value={shipmentPickerFilters.customer} onChange={(event) => updateShipmentPickerFilter("customer", event.target.value)}>
-              <option value="all">All Customers</option>
+              <option value="all">{t("All Customers")}</option>
               {customerOptions.map((customer) => <option key={customer} value={customer}>{customer}</option>)}
             </select>
           </FormField>
-          <FormField label="Status">
+          <FormField label={t("Status")}>
             <select value={shipmentPickerFilters.status} onChange={(event) => updateShipmentPickerFilter("status", event.target.value)}>
-              <option value="all">All Statuses</option>
-              {statusOptions.map((status) => <option key={status} value={status}>{status}</option>)}
+              <option value="all">{t("All Statuses")}</option>
+              {statusOptions.map((status) => <option key={status} value={status}>{t(status)}</option>)}
             </select>
           </FormField>
-          <FormField label="Payment">
+          <FormField label={t("Payment")}>
             <select value={shipmentPickerFilters.paymentStatus} onChange={(event) => updateShipmentPickerFilter("paymentStatus", event.target.value)}>
-              <option value="all">All Payments</option>
-              <option value="Unpaid">Unpaid</option>
-              <option value="Partially Paid">Partially Paid</option>
-              <option value="Fully Paid">Fully Paid</option>
+              <option value="all">{t("All Payments")}</option>
+              <option value="Unpaid">{t("Unpaid")}</option>
+              <option value="Partially Paid">{t("Partially Paid")}</option>
+              <option value="Fully Paid">{t("Fully Paid")}</option>
             </select>
           </FormField>
         </div>
-        <div className="financeFileListHead"><b>Shipment Files</b><span>{filteredShipmentOptions.length} found</span></div>
+        <div className="financeFileListHead"><b>{t("Shipment Files")}</b><span>{filteredShipmentOptions.length} {t("found")}</span></div>
         <div className="financeFileList">
           {filteredShipmentOptions.map((item) => {
             const itemLedger = ledgers.get(item.id);
             return <button key={item.id} type="button" className={shipmentId === item.id ? "financeFileItem active" : "financeFileItem"} aria-pressed={shipmentId === item.id} onClick={() => selectShipment(item.id)}>
               <span><strong>{item.id}</strong><b>{money(hideSales ? itemLedger.purchasesRemaining : itemLedger.salesRemaining)}</b></span>
-              <span>{item.bookingNo || "No booking"} / {item.customer || "No customer"}</span>
-              <small>{item.pol} - {item.pod} / {item.entryDate || "No date"}</small>
-              <small>{hideSales ? "Supplier payable" : "Customer balance"}{item.financialClosed ? " / Closed" : ""}</small>
+              <span>{item.bookingNo || t("No booking")} / {item.customer || t("No customer")}</span>
+              <small>{item.pol} - {item.pod} / {item.entryDate || t("No date")}</small>
+              <small>{hideSales ? t("Supplier payable") : t("Customer balance")}{item.financialClosed ? t(" / Closed") : ""}</small>
             </button>;
           })}
-          {!filteredShipmentOptions.length && <p>No matching files.</p>}
+          {!filteredShipmentOptions.length && <p>{t("No matching files.")}</p>}
         </div>
         <div className="financePickerFooter">
-          <span>Newest file number first.</span>
-          <button className="ghostBtn" type="button" onClick={clearShipmentPickerFilters}>Clear Filters</button>
+          <span>{t("Newest file number first.")}</span>
+          <button className="ghostBtn" type="button" onClick={clearShipmentPickerFilters}>{t("Clear Filters")}</button>
         </div>
         </details>
       </aside><main className="financeFileWorkspace">
-      {!shipment && <div className="note"><p>Select a shipment file to view its accounts.</p></div>}
+      {!shipment && <div className="note"><p>{t("Select a shipment file to view its accounts.")}</p></div>}
 
       {shipment && ledger && (
         <>
           <div className="financeFileHead">
             <div>
               <h3>{shipment.id} - {shipment.customer}</h3>
-              <p>{shipment.pol} to {shipment.pod} | Booking: {shipment.bookingNo || "Not set"} | Entry: {shipment.entryDate || "Not set"}</p>
+              <p>{shipment.pol} {t("to")} {shipment.pod} {t("| Booking:")} {shipment.bookingNo || t("Not set")} {t("| Entry:")} {shipment.entryDate || t("Not set")}</p>
             </div>
-            <span className="badge">{shipment.status}</span>
-            {isClosed && <span className="paymentBadge">Financial Closed</span>}
+            <span className="badge">{t(shipment.status)}</span>
+            {isClosed && <span className="paymentBadge">{t("Financial Closed")}</span>}
           </div>
 
           <div className="financeMetrics">
-            {!hideSales && <div className="financeMetric"><small>Sales Invoices</small><b>{money(ledger.salesTotal)}</b><span>Remaining {money(ledger.salesRemaining)}</span></div>}
-            <div className="financeMetric"><small>Purchase Invoices</small><b>{money(ledger.purchasesTotal)}</b><span>Remaining {money(ledger.purchasesRemaining)}</span></div>
-            {hideSales && <><div className="financeMetric"><small>Paid to Suppliers</small><b>{money(ledger.purchasesPaid)}</b></div><div className="financeMetric"><small>Remaining Payable</small><b>{money(ledger.purchasesRemaining)}</b></div></>}
-            {!hideSales && <div className="financeMetric profit"><small>Expected Profit</small><b>{money(ledger.expectedProfit)}</b><span>Sales minus purchases</span></div>}
-            {!hideSales && <div className="financeMetric cash"><small>Cash Position</small><b>{money(ledger.cashPosition)}</b><span>In {money(ledger.cashIn)} / Out {money(ledger.cashOut)}</span></div>}
-            {!hideSales && <><div className="financeMetric"><small>Customer Receivable</small><b>{money(ledger.salesRemaining)}</b></div><div className="financeMetric"><small>Supplier Payable</small><b>{money(ledger.purchasesRemaining)}</b></div></>}
+            {!hideSales && <div className="financeMetric"><small>{t("Sales Invoices")}</small><b>{money(ledger.salesTotal)}</b><span>{t("Remaining")} {money(ledger.salesRemaining)}</span></div>}
+            <div className="financeMetric"><small>{t("Purchase Invoices")}</small><b>{money(ledger.purchasesTotal)}</b><span>{t("Remaining")} {money(ledger.purchasesRemaining)}</span></div>
+            {hideSales && <><div className="financeMetric"><small>{t("Paid to Suppliers")}</small><b>{money(ledger.purchasesPaid)}</b></div><div className="financeMetric"><small>{t("Remaining Payable")}</small><b>{money(ledger.purchasesRemaining)}</b></div></>}
+            {!hideSales && <div className="financeMetric profit"><small>{t("Expected Profit")}</small><b>{money(ledger.expectedProfit)}</b><span>{t("Sales minus purchases")}</span></div>}
+            {!hideSales && <div className="financeMetric cash"><small>{t("Cash Position")}</small><b>{money(ledger.cashPosition)}</b><span>{t("In")} {money(ledger.cashIn)} {t("/ Out")} {money(ledger.cashOut)}</span></div>}
+            {!hideSales && <><div className="financeMetric"><small>{t("Customer Receivable")}</small><b>{money(ledger.salesRemaining)}</b></div><div className="financeMetric"><small>{t("Supplier Payable")}</small><b>{money(ledger.purchasesRemaining)}</b></div></>}
           </div>
 
-          {canManagePayments && drawer === "close" && <FinanceDrawer title={isClosed ? "Reopen Financial File" : "Close Financial File"} onClose={() => setDrawer("")}>
+          {canManagePayments && drawer === "close" && <FinanceDrawer title={isClosed ? t("Reopen Financial File") : t("Close Financial File")} onClose={() => setDrawer("")}>
               <div className="financeForm">
-                <h3>{isClosed ? "Reopen Financial File" : "Close Financial File"}</h3>
+                <h3>{isClosed ? t("Reopen Financial File") : t("Close Financial File")}</h3>
                 <div className="formGrid one">
-                  <FormField label="Reason"><input value={closeReason} onChange={(event) => setCloseReason(event.target.value)} placeholder={isClosed ? "Why reopen?" : "Why close?"} /></FormField>
+                  <FormField label={t("Reason")}><input value={closeReason} onChange={(event) => setCloseReason(event.target.value)} placeholder={isClosed ? t("Why reopen?") : t("Why close?")} /></FormField>
                 </div>
-                <button className={isClosed ? "ghostBtn mt" : "dangerBtn mt"} type="button" disabled={!closeReason.trim()} onClick={() => { toggleFinancialClosed(shipment.id, closeReason); setCloseReason(""); setDrawer(""); }}>{isClosed ? "Reopen File" : "Close File"}</button>
+                <button className={isClosed ? "ghostBtn mt" : "dangerBtn mt"} type="button" disabled={!closeReason.trim()} onClick={() => { toggleFinancialClosed(shipment.id, closeReason); setCloseReason(""); setDrawer(""); }}>{isClosed ? t("Reopen File") : t("Close File")}</button>
               </div>
           </FinanceDrawer>}
 
           {canManagePayments && <div className="financeFileCommands">
-            {!hideSales && <button type="button" className="saveBtn" disabled={isClosed} onClick={() => startInvoice("Sale")}>Add Sales Invoice</button>}
-            <button type="button" className="ghostBtn" disabled={isClosed} onClick={() => startInvoice("Purchase")}>Add Purchase Invoice</button>
-            <button type="button" className="ghostBtn" disabled={isClosed} onClick={() => { setPaymentForm(newPaymentForm(activeFxRate)); setDrawer("payment"); }}>Record Payment / Receipt</button>
-            <button type="button" className="ghostBtn" disabled={isClosed} onClick={() => setDrawer("allocation")}>Allocate Across Invoices</button>
-            <button type="button" className="ghostBtn" onClick={() => setDrawer("close")}>{isClosed ? "Reopen File" : "Close File"}</button>
+            {!hideSales && <button type="button" className="saveBtn" disabled={isClosed} onClick={() => startInvoice("Sale")}>{t("Add Sales Invoice")}</button>}
+            <button type="button" className="ghostBtn" disabled={isClosed} onClick={() => startInvoice("Purchase")}>{t("Add Purchase Invoice")}</button>
+            <button type="button" className="ghostBtn" disabled={isClosed} onClick={() => { setPaymentForm(newPaymentForm(activeFxRate)); setDrawer("payment"); }}>{t("Record Payment / Receipt")}</button>
+            <button type="button" className="ghostBtn" disabled={isClosed} onClick={() => setDrawer("allocation")}>{t("Allocate Across Invoices")}</button>
+            <button type="button" className="ghostBtn" onClick={() => setDrawer("close")}>{isClosed ? t("Reopen File") : t("Close File")}</button>
           </div>}
-          <nav className="financeFileTabs" aria-label="Financial file views">
-            {(!hideSales ? [["sale", "Sales Invoices", ledger.saleRows.length], ["purchase", "Purchase Invoices", ledger.purchaseRows.length], ["payments", "Payments", getPayments(shipment).length], ["history", "Activity", (shipment.timeline || []).length]] : [["purchase", "Purchase Invoices", ledger.purchaseRows.length], ["payments", "Supplier Payments", ledger.purchaseRows.reduce((sum, row) => sum + row.payments.length, 0)]]).map(([key, label, count]) => <button key={key} type="button" className={fileTab === key ? "active" : ""} aria-pressed={fileTab === key} onClick={() => setFileTab(key)}>{label} <span>{count}</span></button>)}
+          <nav className="financeFileTabs" aria-label={t("Financial file views")}>
+            {(!hideSales ? [["sale", "Sales Invoices", ledger.saleRows.length], ["purchase", "Purchase Invoices", ledger.purchaseRows.length], ["payments", "Payments", getPayments(shipment).length], ["history", "Activity", (shipment.timeline || []).length]] : [["purchase", "Purchase Invoices", ledger.purchaseRows.length], ["payments", "Supplier Payments", ledger.purchaseRows.reduce((sum, row) => sum + row.payments.length, 0)]]).map(([key, label, count]) => <button key={key} type="button" className={fileTab === key ? "active" : ""} aria-pressed={fileTab === key} onClick={() => setFileTab(key)}>{t(label)} <span>{count}</span></button>)}
           </nav>
-          {!hideSales && fileTab === "history" && <section className="financeHistory"><h3>File Activity</h3>{(shipment.timeline || []).map((event) => <div key={event.id}><b>{event.title}</b><p>{event.note}</p><small>{event.user} / {event.date ? new Date(event.date).toLocaleString() : ""}</small></div>)}{!(shipment.timeline || []).length && <p>No activity recorded.</p>}</section>}
+          {!hideSales && fileTab === "history" && <section className="financeHistory"><h3>{t("File Activity")}</h3>{(shipment.timeline || []).map((event) => <div key={event.id}><b>{event.title}</b><p>{event.note}</p><small>{event.user} / {event.date ? new Date(event.date).toLocaleString() : ""}</small></div>)}{!(shipment.timeline || []).length && <p>{t("No activity recorded.")}</p>}</section>}
 
-          {!hideSales && fileTab === "sale" && <InvoiceTable locked={isClosed} onPay={(invoice) => { selectPaymentInvoice(invoice.id); setDrawer("payment"); }} title="Sales Invoices" rows={ledger.saleRows} canManagePayments={canManagePayments} onEdit={startEditInvoice} onDelete={(id) => deleteFinancialInvoice(shipment.id, id)} onApprove={(id) => approveFinancialInvoice(shipment.id, id)} onReceipt={(payment) => generateReceiptPdf(shipment, payment, activeFxRate)} />}
-          {fileTab === "purchase" && <InvoiceTable locked={isClosed} onPay={(invoice) => { selectPaymentInvoice(invoice.id); setDrawer("payment"); }} title="Purchase Invoices" rows={ledger.purchaseRows} canManagePayments={canManagePayments} onEdit={startEditInvoice} onDelete={(id) => deleteFinancialInvoice(shipment.id, id)} onApprove={(id) => approveFinancialInvoice(shipment.id, id)} />}
+          {!hideSales && fileTab === "sale" && <InvoiceTable locked={isClosed} onPay={(invoice) => { selectPaymentInvoice(invoice.id); setDrawer("payment"); }} title={t("Sales Invoices")} rows={ledger.saleRows} canManagePayments={canManagePayments} onEdit={startEditInvoice} onDelete={(id) => deleteFinancialInvoice(shipment.id, id)} onApprove={(id) => approveFinancialInvoice(shipment.id, id)} onReceipt={(payment) => generateReceiptPdf(shipment, payment, activeFxRate)} />}
+          {fileTab === "purchase" && <InvoiceTable locked={isClosed} onPay={(invoice) => { selectPaymentInvoice(invoice.id); setDrawer("payment"); }} title={t("Purchase Invoices")} rows={ledger.purchaseRows} canManagePayments={canManagePayments} onEdit={startEditInvoice} onDelete={(id) => deleteFinancialInvoice(shipment.id, id)} onApprove={(id) => approveFinancialInvoice(shipment.id, id)} />}
           {hideSales && fileTab === "payments" && <div className="financeLedger">
-            <h3>Supplier Payments</h3>
+            <h3>{t("Supplier Payments")}</h3>
             <div className="tableWrap"><table>
-              <thead><tr><th>Invoice</th><th>Party</th><th>Date</th><th>Applied USD</th></tr></thead>
+              <thead><tr><th>{t("Invoice")}</th><th>{t("Party")}</th><th>{t("Date")}</th><th>{t("Applied USD")}</th></tr></thead>
               <tbody>{ledger.purchaseRows.flatMap((invoice) => invoice.payments.map((payment) => <tr key={invoice.id + "-" + payment.id}>
                 <td>{invoice.invoiceNo}</td><td>{invoice.party}</td><td>{payment.paidDate}</td>
                 <td>{money(payment.appliedAmountUsd ?? paymentAmountUsd(payment, shipment, activeFxRate))}</td>
@@ -511,22 +512,22 @@ export function FinancialManagementScreen({ hideSales = false, saveSupplierSettl
 
           {!hideSales && fileTab === "payments" && ledger.unallocatedPayments.length > 0 && (
             <div className="financeLedger">
-              <h3>Unallocated Payments</h3>
+              <h3>{t("Unallocated Payments")}</h3>
               <div className="miniList">
                 {ledger.unallocatedPayments.map((payment) => (
                   <div className="transportLine" key={payment.id}>
-                    <span>{payment.paidDate || "No date"} - {payment.purchaseType} - {payment.company || "Not set"}{getSuggestedInvoiceForPayment(payment) ? ` | Suggested: ${getSuggestedInvoiceForPayment(payment).invoiceNo}` : ""}</span>
+                    <span>{payment.paidDate || t("No date")} - {t(payment.purchaseType)} - {payment.company || t("Not set")}{getSuggestedInvoiceForPayment(payment) ? ` | Suggested: ${getSuggestedInvoiceForPayment(payment).invoiceNo}` : ""}</span>
                     <b>{money(payment.unallocatedUsd ?? paymentAmountUsd(payment, shipment, activeFxRate))}</b>
                     {payment.purchaseType === "Customer Receipt" && (
-                      <button className="ghostBtn" type="button" onClick={() => generateReceiptPdf(shipment, payment, activeFxRate)}>Receipt</button>
+                      <button className="ghostBtn" type="button" onClick={() => generateReceiptPdf(shipment, payment, activeFxRate)}>{t("Receipt")}</button>
                     )}
                     {canManagePayments && (
                       <div className="allocationActions">
                         <select value={allocationTargets[payment.id] || ""} onChange={(event) => setAllocationTargets((previous) => ({ ...previous, [payment.id]: event.target.value }))}>
-                          <option value="">Select Invoice</option>
-                          {ledger.rows.map((row) => <option key={row.id} value={row.id}>{row.invoiceNo} - {row.category}</option>)}
+                          <option value="">{t("Select Invoice")}</option>
+                          {ledger.rows.map((row) => <option key={row.id} value={row.id}>{row.invoiceNo} - {t(row.category)}</option>)}
                         </select>
-                        <button className="ghostBtn" type="button" disabled={!allocationTargets[payment.id] || isClosed} onClick={() => assignInvoicePayment(shipment.id, payment.id, allocationTargets[payment.id])}>Allocate</button>
+                        <button className="ghostBtn" type="button" disabled={!allocationTargets[payment.id] || isClosed} onClick={() => assignInvoicePayment(shipment.id, payment.id, allocationTargets[payment.id])}>{t("Allocate")}</button>
                       </div>
                     )}
                   </div>
@@ -537,76 +538,76 @@ export function FinancialManagementScreen({ hideSales = false, saveSupplierSettl
 
           {canManagePayments && (
             <div className="financeForms">
-              {drawer === "invoice" && <FinanceDrawer title={editingInvoiceId || replacingCalculatedInvoice ? "Edit Invoice" : "Add Invoice"} onClose={() => setDrawer("")}><form className="financeForm" onSubmit={submitInvoice}>
-                <h3>{editingInvoiceId || replacingCalculatedInvoice ? "Edit Invoice" : "Add Invoice"}</h3>
-                {replacingCalculatedInvoice && <p className="smallText">Saving replaces the calculated entry with a recorded invoice and assigns its automatic invoice number.</p>}
+              {drawer === "invoice" && <FinanceDrawer title={editingInvoiceId || replacingCalculatedInvoice ? t("Edit Invoice") : t("Add Invoice")} onClose={() => setDrawer("")}><form className="financeForm" onSubmit={submitInvoice}>
+                <h3>{editingInvoiceId || replacingCalculatedInvoice ? t("Edit Invoice") : t("Add Invoice")}</h3>
+                {replacingCalculatedInvoice && <p className="smallText">{t("Saving replaces the calculated entry with a recorded invoice and assigns its automatic invoice number.")}</p>}
                 <div className="formGrid">
-                  <FormField label="Invoice Type"><select value={invoiceForm.invoiceType} onChange={(event) => updateInvoice("invoiceType", event.target.value)} disabled={Boolean(editingInvoiceId) || replacingCalculatedInvoice || isClosed}><option value="Sale">Sale</option><option value="Purchase">Purchase</option></select></FormField>
-                  <FormField label="Document Kind"><select value={invoiceForm.adjustmentKind || "Invoice"} onChange={(event) => updateInvoice("adjustmentKind", event.target.value)} disabled={isClosed}><option value="Invoice">Invoice</option><option value="Credit Note">Credit Note</option><option value="Debit Note">Debit Note</option></select></FormField>
-                  <FormField label="Approval"><select value={invoiceForm.approvalStatus || "Approved"} onChange={(event) => updateInvoice("approvalStatus", event.target.value)} disabled={isClosed}><option value="Approved">Approved</option><option value="Pending">Pending</option></select></FormField>
-                  <FormField label="Category">
+                  <FormField label={t("Invoice Type")}><select value={invoiceForm.invoiceType} onChange={(event) => updateInvoice("invoiceType", event.target.value)} disabled={Boolean(editingInvoiceId) || replacingCalculatedInvoice || isClosed}><option value="Sale">{t("Sale")}</option><option value="Purchase">{t("Purchase")}</option></select></FormField>
+                  <FormField label={t("Document Kind")}><select value={invoiceForm.adjustmentKind || "Invoice"} onChange={(event) => updateInvoice("adjustmentKind", event.target.value)} disabled={isClosed}><option value="Invoice">{t("Invoice")}</option><option value="Credit Note">{t("Credit Note")}</option><option value="Debit Note">{t("Debit Note")}</option></select></FormField>
+                  <FormField label={t("Approval")}><select value={invoiceForm.approvalStatus || "Approved"} onChange={(event) => updateInvoice("approvalStatus", event.target.value)} disabled={isClosed}><option value="Approved">{t("Approved")}</option><option value="Pending">{t("Pending")}</option></select></FormField>
+                  <FormField label={t("Category")}>
                     <select value={invoiceForm.category} onChange={(event) => updateInvoice("category", event.target.value)} disabled={Boolean(editingInvoiceId) || replacingCalculatedInvoice || isClosed}>
                       {invoiceForm.invoiceType === "Sale" ? (
-                        saleCategories.map((category) => <option key={category} value={category}>{category}</option>)
+                        saleCategories.map((category) => <option key={category} value={category}>{t(category)}</option>)
                       ) : (
-                        purchaseCategories.map((category) => <option key={category} value={category}>{category}</option>)
+                        purchaseCategories.map((category) => <option key={category} value={category}>{t(category)}</option>)
                       )}
                     </select>
                   </FormField>
-                  <FormField label="Invoice Number"><input value={invoiceNumber} readOnly /></FormField>
-                  <FormField label="Invoice Date"><input type="date" value={invoiceForm.invoiceDate} onChange={(event) => updateInvoice("invoiceDate", event.target.value)} /></FormField>
-                  <FormField label="Due Date"><input type="date" value={invoiceForm.dueDate} onChange={(event) => updateInvoice("dueDate", event.target.value)} /></FormField>
-                  <FormField label={invoiceForm.invoiceType === "Sale" ? "Customer" : "Company / Supplier"}>
+                  <FormField label={t("Invoice Number")}><input value={invoiceNumber} readOnly /></FormField>
+                  <FormField label={t("Invoice Date")}><input type="date" value={invoiceForm.invoiceDate} onChange={(event) => updateInvoice("invoiceDate", event.target.value)} /></FormField>
+                  <FormField label={t("Due Date")}><input type="date" value={invoiceForm.dueDate} onChange={(event) => updateInvoice("dueDate", event.target.value)} /></FormField>
+                  <FormField label={invoiceForm.invoiceType === "Sale" ? t("Customer") : t("Company / Supplier")}>
                     <select value={invoiceForm.party} onChange={(event) => updateInvoice("party", event.target.value)} disabled={isClosed}>
-                      <option value="">Select {invoiceForm.invoiceType === "Sale" ? "Customer" : "Company"}</option>
+                      <option value="">{t("Select")} {invoiceForm.invoiceType === "Sale" ? t("Customer") : t("Company")}</option>
                       {selectableParties.map((party) => <option key={party.id} value={party.name}>{party.name}{party.type ? ` - ${party.type}` : ""}</option>)}
                     </select>
                   </FormField>
-                  <FormField label="Quantity"><input type="number" min="1" step="1" value={invoiceForm.quantity || "1"} onChange={(event) => updateInvoice("quantity", event.target.value)} disabled={isClosed} /></FormField>
-                  <FormField label="Unit Amount Before Tax"><input type="number" step="0.01" value={invoiceForm.amount} onChange={(event) => updateInvoice("amount", event.target.value)} disabled={isClosed} /></FormField>
-                  <FormField label="Tax Rate %"><input type="number" step="0.01" value={invoiceForm.taxRate} onChange={(event) => updateInvoice("taxRate", event.target.value)} disabled={isClosed} /></FormField>
-                  <FormField label="Currency"><select value={invoiceForm.currency} onChange={(event) => updateInvoice("currency", event.target.value)} disabled={isClosed}><option value="USD">USD</option><option value="TRY">TRY</option><option value="EUR">EUR</option></select></FormField>
-                  <FormField label="FX Rate to USD"><input type="number" step="0.0001" value={invoiceForm.fxRate} onChange={(event) => updateInvoice("fxRate", event.target.value)} disabled={isClosed} /></FormField>
-                  <FormField label="Attachment"><input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={(event) => { attachInvoiceFile(event.target.files?.[0]); event.target.value = ""; }} disabled={isClosed} /></FormField>
-                  <FormField label="Note"><input value={invoiceForm.note} onChange={(event) => updateInvoice("note", event.target.value)} disabled={isClosed} /></FormField>
+                  <FormField label={t("Quantity")}><input type="number" min="1" step="1" value={invoiceForm.quantity || "1"} onChange={(event) => updateInvoice("quantity", event.target.value)} disabled={isClosed} /></FormField>
+                  <FormField label={t("Unit Amount Before Tax")}><input type="number" step="0.01" value={invoiceForm.amount} onChange={(event) => updateInvoice("amount", event.target.value)} disabled={isClosed} /></FormField>
+                  <FormField label={t("Tax Rate %")}><input type="number" step="0.01" value={invoiceForm.taxRate} onChange={(event) => updateInvoice("taxRate", event.target.value)} disabled={isClosed} /></FormField>
+                  <FormField label={t("Currency")}><select value={invoiceForm.currency} onChange={(event) => updateInvoice("currency", event.target.value)} disabled={isClosed}><option value="USD">{t("USD")}</option><option value="TRY">{t("TRY")}</option><option value="EUR">{t("EUR")}</option></select></FormField>
+                  <FormField label={t("FX Rate to USD")}><input type="number" step="0.0001" value={invoiceForm.fxRate} onChange={(event) => updateInvoice("fxRate", event.target.value)} disabled={isClosed} /></FormField>
+                  <FormField label={t("Attachment")}><input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={(event) => { attachInvoiceFile(event.target.files?.[0]); event.target.value = ""; }} disabled={isClosed} /></FormField>
+                  <FormField label={t("Note")}><input value={invoiceForm.note} onChange={(event) => updateInvoice("note", event.target.value)} disabled={isClosed} /></FormField>
                 </div>
-                {invoiceForm.attachmentName && <p className="smallText">Attached: {invoiceForm.attachmentName}</p>}
+                {invoiceForm.attachmentName && <p className="smallText">{t("Attached:")} {invoiceForm.attachmentName}</p>}
                 <div className="actions mt">
-                  <button className="saveBtn" type="submit" disabled={isClosed}>{editingInvoiceId || replacingCalculatedInvoice ? "Save Invoice" : "Add Invoice"}</button>
-                  {(editingInvoiceId || replacingCalculatedInvoice) && <button className="ghostBtn" type="button" onClick={cancelInvoiceEdit}>Cancel</button>}
+                  <button className="saveBtn" type="submit" disabled={isClosed}>{editingInvoiceId || replacingCalculatedInvoice ? t("Save Invoice") : t("Add Invoice")}</button>
+                  {(editingInvoiceId || replacingCalculatedInvoice) && <button className="ghostBtn" type="button" onClick={cancelInvoiceEdit}>{t("Cancel")}</button>}
                 </div>
               </form></FinanceDrawer>}
 
-              {drawer === "payment" && <FinanceDrawer title="Record Payment / Receipt" onClose={() => setDrawer("")}><form className="financeForm" onSubmit={submitPayment}>
-                <h3>Record Invoice Payment</h3>
+              {drawer === "payment" && <FinanceDrawer title={t("Record Payment / Receipt")} onClose={() => setDrawer("")}><form className="financeForm" onSubmit={submitPayment}>
+                <h3>{t("Record Invoice Payment")}</h3>
                 <div className="formGrid">
-                  <FormField label="Invoice">
+                  <FormField label={t("Invoice")}>
                     <select value={paymentForm.invoiceId} onChange={(event) => selectPaymentInvoice(event.target.value)} disabled={isClosed}>
-                      <option value="">Select Invoice</option>
-                      {ledger.rows.map((row) => <option key={row.id} value={row.id}>{row.invoiceNo} - {row.invoiceType} - {money(row.remainingUsd)}</option>)}
+                      <option value="">{t("Select Invoice")}</option>
+                      {ledger.rows.map((row) => <option key={row.id} value={row.id}>{row.invoiceNo} - {t(row.invoiceType)} - {money(row.remainingUsd)}</option>)}
                     </select>
                   </FormField>
-                  <FormField label="Amount"><input type="number" step="0.01" value={paymentForm.amount} onChange={(event) => setPaymentForm((previous) => ({ ...previous, amount: event.target.value }))} disabled={isClosed} /></FormField>
-                  <FormField label="Tax Rate %"><input type="number" step="0.01" value={paymentForm.taxRate} onChange={(event) => setPaymentForm((previous) => ({ ...previous, taxRate: event.target.value }))} /></FormField>
-                  <FormField label="Currency"><select value={paymentForm.currency} onChange={(event) => updatePaymentCurrency(event.target.value)}><option value="USD">USD</option><option value="TRY">TRY</option><option value="EUR">EUR</option></select></FormField>
-                  <FormField label="FX Rate to USD"><input type="number" step="0.0001" value={paymentForm.fxRate} onChange={(event) => setPaymentForm((previous) => ({ ...previous, fxRate: event.target.value }))} /></FormField>
-                  <FormField label="Payment Date"><input type="date" value={paymentForm.paidDate} onChange={(event) => setPaymentForm((previous) => ({ ...previous, paidDate: event.target.value }))} /></FormField>
-                  <FormField label="Note"><input value={paymentForm.note} onChange={(event) => setPaymentForm((previous) => ({ ...previous, note: event.target.value }))} /></FormField>
+                  <FormField label={t("Amount")}><input type="number" step="0.01" value={paymentForm.amount} onChange={(event) => setPaymentForm((previous) => ({ ...previous, amount: event.target.value }))} disabled={isClosed} /></FormField>
+                  <FormField label={t("Tax Rate %")}><input type="number" step="0.01" value={paymentForm.taxRate} onChange={(event) => setPaymentForm((previous) => ({ ...previous, taxRate: event.target.value }))} /></FormField>
+                  <FormField label={t("Currency")}><select value={paymentForm.currency} onChange={(event) => updatePaymentCurrency(event.target.value)}><option value="USD">{t("USD")}</option><option value="TRY">{t("TRY")}</option><option value="EUR">{t("EUR")}</option></select></FormField>
+                  <FormField label={t("FX Rate to USD")}><input type="number" step="0.0001" value={paymentForm.fxRate} onChange={(event) => setPaymentForm((previous) => ({ ...previous, fxRate: event.target.value }))} /></FormField>
+                  <FormField label={t("Payment Date")}><input type="date" value={paymentForm.paidDate} onChange={(event) => setPaymentForm((previous) => ({ ...previous, paidDate: event.target.value }))} /></FormField>
+                  <FormField label={t("Note")}><input value={paymentForm.note} onChange={(event) => setPaymentForm((previous) => ({ ...previous, note: event.target.value }))} /></FormField>
                 </div>
-                <button className="saveBtn mt" type="submit" disabled={isClosed}>Record Payment</button>
+                <button className="saveBtn mt" type="submit" disabled={isClosed}>{t("Record Payment")}</button>
               </form></FinanceDrawer>}
 
-              {drawer === "allocation" && <FinanceDrawer title="Multi-Invoice Allocation" onClose={() => setDrawer("")}><form className="financeForm" onSubmit={submitAllocatedPayment}>
-                <h3>Multi-Invoice Payment Allocation</h3>
+              {drawer === "allocation" && <FinanceDrawer title={t("Multi-Invoice Allocation")} onClose={() => setDrawer("")}><form className="financeForm" onSubmit={submitAllocatedPayment}>
+                <h3>{t("Multi-Invoice Payment Allocation")}</h3>
                 <div className="formGrid">
-                  <FormField label="Currency"><select value={allocationForm.currency} onChange={(event) => updateAllocationCurrency(event.target.value)} disabled={isClosed}><option value="USD">USD</option><option value="TRY">TRY</option><option value="EUR">EUR</option></select></FormField>
-                  <FormField label="FX Rate to USD"><input type="number" step="0.0001" value={allocationForm.fxRate || activeFxRate} onChange={(event) => setAllocationForm((previous) => ({ ...previous, fxRate: event.target.value }))} disabled={isClosed} /></FormField>
-                  <FormField label="Payment Date"><input type="date" value={allocationForm.paidDate} onChange={(event) => setAllocationForm((previous) => ({ ...previous, paidDate: event.target.value }))} disabled={isClosed} /></FormField>
-                  <FormField label="Note"><input value={allocationForm.note} onChange={(event) => setAllocationForm((previous) => ({ ...previous, note: event.target.value }))} disabled={isClosed} /></FormField>
+                  <FormField label={t("Currency")}><select value={allocationForm.currency} onChange={(event) => updateAllocationCurrency(event.target.value)} disabled={isClosed}><option value="USD">{t("USD")}</option><option value="TRY">{t("TRY")}</option><option value="EUR">{t("EUR")}</option></select></FormField>
+                  <FormField label={t("FX Rate to USD")}><input type="number" step="0.0001" value={allocationForm.fxRate || activeFxRate} onChange={(event) => setAllocationForm((previous) => ({ ...previous, fxRate: event.target.value }))} disabled={isClosed} /></FormField>
+                  <FormField label={t("Payment Date")}><input type="date" value={allocationForm.paidDate} onChange={(event) => setAllocationForm((previous) => ({ ...previous, paidDate: event.target.value }))} disabled={isClosed} /></FormField>
+                  <FormField label={t("Note")}><input value={allocationForm.note} onChange={(event) => setAllocationForm((previous) => ({ ...previous, note: event.target.value }))} disabled={isClosed} /></FormField>
                 </div>
                 <div className="tableWrap compactTable mt">
                   <table>
-                    <thead><tr><th>Invoice</th><th>Party</th><th>Balance</th><th>Allocate USD</th></tr></thead>
+                    <thead><tr><th>{t("Invoice")}</th><th>{t("Party")}</th><th>{t("Balance")}</th><th>{t("Allocate USD")}</th></tr></thead>
                     <tbody>
                       {ledger.rows.filter((row) => row.remainingUsd > 0.01).map((row) => (
                         <tr key={row.id}>
@@ -619,7 +620,7 @@ export function FinancialManagementScreen({ hideSales = false, saveSupplierSettl
                     </tbody>
                   </table>
                 </div>
-                <button className="saveBtn mt" type="submit" disabled={isClosed}>Record Allocated Payment</button>
+                <button className="saveBtn mt" type="submit" disabled={isClosed}>{t("Record Allocated Payment")}</button>
               </form></FinanceDrawer>}
             </div>
           )}

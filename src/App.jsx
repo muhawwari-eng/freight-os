@@ -1,3 +1,5 @@
+import { t } from "./i18n/index.js";
+import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
@@ -8,7 +10,6 @@ import { DEFAULT_OPERATION_EMAIL, EMAILJS_PUBLIC_KEY, EMAILJS_SERVICE_ID, EMAILJ
 import { defaultFxSettings, defaultSuppliers, defaultWorldPorts, emptyBookingForm, emptyCustomerForm, emptyEditForm, emptyExpenseForm, emptyPaymentForm, emptyPortForm, emptyReceivableForm, emptySupplierForm, emptyTaskForm, emptyTransportForm, getLocalTodayDateKey, getLocationType, getNextCustomerId, getNextSupplierId } from "./data/defaults";
 import { addDays, buildReminderMessage, calcExpensesUsd, calcGrossProfit, calcNetProfit, calcSalesUsd, calcTotalCostUsd, dedupeShipments, getAgingReport, getCurrentMonthKey, getDateRangeLabel, getDaysLeft, getExpenses, getFinancialInvoices, getInvoicePaymentType, getMonthKey, getNextFinancialInvoiceNumber, getNextShipmentId, getPaymentSummary, getPayments, getRate, getReminderEventsForShipment, getReminderSentKey, getShipmentBillableQty, getShipmentDocuments, getShipmentFinancialLedger, getShipmentInternalNotes, getShipmentLoadDescription, getShipmentPaymentStatus, getShipmentReportDate, getShipmentShareLinks, getShipmentUnitLabel, getTaskStatus, getTasks, getTransports, isAirShipment, isDateInRange, isFclShipment, isFullTruckShipment, isReminderAlreadySent, money, normalizeShipment, paymentAmountUsd, safeFileName, toDateKey } from "./utils/freight";
 import { ownedTables, readOwnedRows, saveOwnedRows } from "./services/ownedStorage";
-import { getTitle } from "./utils/titles";
 import { DashboardScreen } from "./screens/DashboardScreen";
 import { ShipmentDetailsScreen } from "./screens/ShipmentDetailsScreen";
 import { ShipmentsScreen } from "./screens/ShipmentsScreen";
@@ -26,6 +27,8 @@ import { PortsScreen } from "./screens/PortsScreen";
 import { ReportsWorkspace as ReportsScreen } from "./screens/ReportsWorkspace";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { MobileNavigation } from "./components/MobileNavigation";
+import { AppSidebar } from "./components/AppSidebar";
+import { WorkspaceHeader } from "./components/WorkspaceHeader";
 import { OperationCenter } from "./screens/OperationCenter";
 import { generateOperationChecklist, operationDone, operationReminderCandidates, operationStatus, taskDeadline } from "./utils/operations";
 import { PresentationScreen, PresentationSetup } from "./screens/PresentationMode";
@@ -84,7 +87,8 @@ function getPartyNameKey(name) {
     .toLowerCase();
 }
 
-export default function App() {
+export default function App({ authenticatedUser }) {
+  useTranslation();
   const [presentation, setPresentation] = useState(readPresentationMode);
   useEffect(() => {
     const syncPresentation = (event) => {
@@ -120,7 +124,7 @@ export default function App() {
     cargoType: "all",
     paymentStatus: "all",
   });
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(authenticatedUser || null);
   const [profile, setProfile] = useState(null);
   const [lineFilter, setLineFilter] = useState("all");
   const [tab, setTab] = useState("dashboard");
@@ -382,9 +386,13 @@ export default function App() {
   }
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("share") || params.has("shareToken")) return;
+    let cancelled = false;
     const getUserAndProfile = async () => {
       const { data } = await supabase.auth.getSession();
       const currentUser = data.session?.user || null;
+      if (cancelled || authenticatedUser && currentUser?.id !== authenticatedUser.id) return;
       setUser(currentUser);
 
       if (currentUser) {
@@ -400,6 +408,7 @@ export default function App() {
           .eq("id", currentUser.id)
           .maybeSingle();
 
+        if (cancelled) return;
         setProfile(profileData);
         await Promise.all([
           loadOwnedData(currentUser.id),
@@ -410,6 +419,7 @@ export default function App() {
     };
 
     getUserAndProfile();
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1194,7 +1204,7 @@ export default function App() {
       "Statement Status": status,
     }));
     if (!rows.length) {
-      alert("No shipments found for this client and selected date range.");
+      alert(t("No shipments found for this client and selected date range."));
       return;
     }
     const customerName = clientReportCustomer === "all" ? "All Customers" : clientReportCustomer;
@@ -1238,7 +1248,7 @@ export default function App() {
 
   function exportClientReportPdf() {
     if (!customerStatement.rows.length) {
-      alert("No shipments found for this client and selected date range.");
+      alert(t("No shipments found for this client and selected date range."));
       return;
     }
     const customerName = clientReportCustomer === "all" ? "All Customers" : clientReportCustomer;
@@ -1312,7 +1322,7 @@ export default function App() {
 
   function exportSupplierReportExcel() {
     if (!supplierStatement.rows.length) {
-      alert("No supplier movement found for the selected date range.");
+      alert(t("No supplier movement found for the selected date range."));
       return;
     }
     const supplierName = supplierReportSupplier === "all" ? "All Suppliers" : supplierReportSupplier;
@@ -1365,7 +1375,7 @@ export default function App() {
 
   function exportSupplierReportPdf() {
     if (!supplierStatement.rows.length) {
-      alert("No supplier movement found for the selected date range.");
+      alert(t("No supplier movement found for the selected date range."));
       return;
     }
     const supplierName = supplierReportSupplier === "all" ? "All Suppliers" : supplierReportSupplier;
@@ -1691,7 +1701,7 @@ export default function App() {
 
   async function checkAndSendReminders(source = "manual") {
     if (!canEditOperation) {
-      if (source === "manual") alert("You do not have permission to send reminders.");
+      if (source === "manual") alert(t("You do not have permission to send reminders."));
       return;
     }
 
@@ -1806,7 +1816,7 @@ export default function App() {
   function addCustomer(e) {
     e.preventDefault();
     if (!customerForm.name.trim()) {
-      alert("Please enter customer name.");
+      alert(t("Please enter customer name."));
       return;
     }
 
@@ -1836,14 +1846,14 @@ export default function App() {
   }
 
   function deleteCustomer(id) {
-    if (!confirm("Delete this customer?")) return;
+    if (!confirm(t("Delete this customer?"))) return;
     setCustomers((prev) => prev.filter((c) => c.id !== id));
   }
 
   function addSupplier(e) {
     e.preventDefault();
     if (!supplierForm.name.trim()) {
-      alert("Please enter company name.");
+      alert(t("Please enter company name."));
       return;
     }
     setSuppliers((prev) => [{ id: getNextSupplierId(), ...supplierForm }, ...prev]);
@@ -1851,7 +1861,7 @@ export default function App() {
   }
 
   function deleteSupplier(id) {
-    if (!confirm("Delete this company?")) return;
+    if (!confirm(t("Delete this company?"))) return;
     setSuppliers((prev) => prev.filter((s) => s.id !== id));
   }
 
@@ -1868,7 +1878,7 @@ export default function App() {
   function addPort(e) {
     e.preventDefault();
     if (!portForm.code.trim() || !portForm.name.trim()) {
-      alert("Please enter port code and port name.");
+      alert(t("Please enter port code and port name."));
       return;
     }
     const newPort = {
@@ -1880,7 +1890,7 @@ export default function App() {
     };
     const exists = ports.some((p) => p.code.toUpperCase() === newPort.code);
     if (exists) {
-      alert("This port code already exists.");
+      alert(t("This port code already exists."));
       return;
     }
     setPorts((prev) => [newPort, ...prev]);
@@ -1888,7 +1898,7 @@ export default function App() {
   }
 
   function deletePort(code) {
-    if (!confirm("Delete this port from the list?")) return;
+    if (!confirm(t("Delete this port from the list?"))) return;
     setPorts((prev) => prev.filter((p) => p.code !== code));
   }
 
@@ -1947,7 +1957,7 @@ export default function App() {
 
     try {
       await navigator.clipboard.writeText(url);
-      alert("Customer share link copied.");
+      alert(t("Customer share link copied."));
     } catch {
       window.prompt("Copy customer share link:", url);
     }
@@ -2089,7 +2099,7 @@ export default function App() {
   function saveShipmentDocument(shipmentId, file, documentType = "Other") {
     if (!file) return;
     if (file.size > 4 * 1024 * 1024) {
-      alert("File is too large. Please upload files up to 4 MB.");
+      alert(t("File is too large. Please upload files up to 4 MB."));
       return;
     }
 
@@ -2150,7 +2160,7 @@ export default function App() {
   }
 
   function deleteShipmentDocument(shipmentId, documentId) {
-    if (!confirm("Delete this document?")) return;
+    if (!confirm(t("Delete this document?"))) return;
     let updatedSelected = null;
     setShipments((previous) => previous.map((shipment) => {
       if (shipment.id !== shipmentId) return shipment;
@@ -2206,7 +2216,7 @@ function saveEditShipment(e) {
   e.preventDefault();
   if (!selectedShipment?.id) return;
   if (editForm.status === "Completed" && getTasks(selectedShipment).some((task) => !operationDone(task))
-    && !confirm("This shipment has incomplete operation tasks. Mark the shipment Completed anyway?")) return;
+    && !confirm(t("This shipment has incomplete operation tasks. Mark the shipment Completed anyway?"))) return;
   const draftShipment = { ...editForm };
   const billableQty = getShipmentBillableQty(draftShipment);
   const isFcl = isFclShipment(draftShipment);
@@ -2242,7 +2252,7 @@ function addShipmentFromForm(e) {
     const isFullTruck = isFullTruckShipment(bookingForm);
     const billableQty = getShipmentBillableQty(bookingForm);
     if (!bookingForm.customer || !bookingForm.line || !bookingForm.pol || !bookingForm.pod) {
-      alert("Please fill customer, line, and route.");
+      alert(t("Please fill customer, line, and route."));
       return;
     }
     if (!billableQty || ((isFcl || isFullTruck) && !bookingForm.qty) || (!isFcl && !isFullTruck && !isAir && !bookingForm.cbm) || (isAir && !billableQty)) {
@@ -2289,7 +2299,7 @@ function addShipmentFromForm(e) {
   function addTransportToShipment(e) {
     e.preventDefault();
     if (!transportForm.shipmentId || !transportForm.company || !transportForm.costTry) {
-      alert("Please select shipment, transport company, and cost in TRY.");
+      alert(t("Please select shipment, transport company, and cost in TRY."));
       return;
     }
 
@@ -2319,11 +2329,11 @@ function addShipmentFromForm(e) {
   function addExpenseToShipment(e) {
     e.preventDefault();
     if (!canEditCore) {
-      alert("You do not have permission to add expenses.");
+      alert(t("You do not have permission to add expenses."));
       return;
     }
     if (!expenseForm.shipmentId || !expenseForm.amountUsd) {
-      alert("Please select shipment and enter expense amount.");
+      alert(t("Please select shipment and enter expense amount."));
       return;
     }
 
@@ -2348,11 +2358,11 @@ function addShipmentFromForm(e) {
   function addPaymentToShipment(e) {
     e.preventDefault();
     if (!canManagePayments) {
-      alert("Only admin can add payments.");
+      alert(t("Only admin can add payments."));
       return;
     }
     if (!paymentForm.shipmentId || !paymentForm.purchaseType || !paymentForm.amount || !paymentForm.currency) {
-      alert("Please select shipment, payment type, currency, and amount.");
+      alert(t("Please select shipment, payment type, currency, and amount."));
       return;
     }
 
@@ -2399,11 +2409,11 @@ function addShipmentFromForm(e) {
   function addReceivableToShipment(e) {
     e.preventDefault();
     if (!canManagePayments) {
-      alert("Only admin can add customer collections.");
+      alert(t("Only admin can add customer collections."));
       return;
     }
     if (!receivableForm.shipmentId || !receivableForm.amount || !receivableForm.currency) {
-      alert("Please select shipment, currency, and amount.");
+      alert(t("Please select shipment, currency, and amount."));
       return;
     }
 
@@ -2439,7 +2449,7 @@ function addShipmentFromForm(e) {
 
   function saveFinancialInvoice(shipmentId, invoiceForm, editingInvoiceId, calculatedInvoiceId) {
     if (!canManagePayments) {
-      alert("Only admin can manage invoices.");
+      alert(t("Only admin can manage invoices."));
       return;
     }
 
@@ -2447,7 +2457,7 @@ function addShipmentFromForm(e) {
     setShipments((previous) => previous.map((shipment) => {
       if (shipment.id !== shipmentId) return shipment;
       if (shipment.financialClosed) {
-        alert("This financial file is closed. Reopen it before changing invoices.");
+        alert(t("This financial file is closed. Reopen it before changing invoices."));
         return shipment;
       }
       const prior = getFinancialInvoices(shipment).find((row) => row.id === editingInvoiceId);
@@ -2500,15 +2510,15 @@ function addShipmentFromForm(e) {
 
   function deleteFinancialInvoice(shipmentId, invoiceId) {
     if (!canManagePayments) {
-      alert("Only admin can delete invoices.");
+      alert(t("Only admin can delete invoices."));
       return;
     }
-    if (!confirm("Delete this invoice? Linked payment records will remain as unallocated payments.")) return;
+    if (!confirm(t("Delete this invoice? Linked payment records will remain as unallocated payments."))) return;
     let updatedSelected = null;
     setShipments((previous) => previous.map((shipment) => {
       if (shipment.id !== shipmentId) return shipment;
       if (shipment.financialClosed) {
-        alert("This financial file is closed. Reopen it before deleting invoices.");
+        alert(t("This financial file is closed. Reopen it before deleting invoices."));
         return shipment;
       }
       const invoices = getFinancialInvoices(shipment).filter((invoice) => invoice.id !== invoiceId);
@@ -2551,7 +2561,7 @@ function addShipmentFromForm(e) {
     if (!canManagePayments) return;
     const note = reason.trim();
     if (!note) {
-      alert("Please enter a reason before closing or reopening this financial file.");
+      alert(t("Please enter a reason before closing or reopening this financial file."));
       return;
     }
     let updatedSelected = null;
@@ -2584,7 +2594,7 @@ function addShipmentFromForm(e) {
       const invoice = shipment && getShipmentFinancialLedger(shipment, activeFxRate)[incoming ? "saleRows" : "purchaseRows"].find((item) => item.id === row.invoice.id);
       const key = JSON.stringify([shipment?.id, invoice?.id]);
       if (!shipment || shipment.financialClosed || !invoice || supplierKey(invoice.party || (incoming ? shipment.customer : "")) !== supplierKey(party) || !Number.isFinite(row.amountUsd) || row.amountUsd <= 0 || row.amountUsd > invoice.remainingUsd + 0.001 || seen.has(key)) {
-        alert("Invoice balances changed or a file is closed. Review the settlement again.");
+        alert(t("Invoice balances changed or a file is closed. Review the settlement again."));
         return false;
       }
       seen.add(key);
@@ -2612,8 +2622,8 @@ function addShipmentFromForm(e) {
   function cancelSupplierSettlement(settlementId) {
     if (!canManagePayments) return;
     const affected = shipments.filter((shipment) => getPayments(shipment).some((payment) => payment.settlementId === settlementId));
-    if (affected.some((shipment) => shipment.financialClosed)) { alert("Reopen all affected financial files before cancelling this settlement."); return; }
-    if (!confirm("Cancel this entire account payment and reopen its invoice balances?")) return;
+    if (affected.some((shipment) => shipment.financialClosed)) { alert(t("Reopen all affected financial files before cancelling this settlement.")); return; }
+    if (!confirm(t("Cancel this entire account payment and reopen its invoice balances?"))) return;
     const update = (shipment) => {
       if (!getPayments(shipment).some((payment) => payment.settlementId === settlementId)) return shipment;
       return normalizeShipment(withTimeline({ ...shipment, payments: getPayments(shipment).filter((payment) => payment.settlementId !== settlementId) }, createTimelineEvent("Payment", "Account payment cancelled", settlementId)));
@@ -2626,17 +2636,17 @@ function addShipmentFromForm(e) {
     const shipment = shipments.find((item) => item.id === shipmentId);
     if (!canManagePayments || !shipment || shipment.financialClosed) return false;
     const original = getPayments(shipment).find((item) => item.id === paymentId);
-    if (original?.settlementId) { alert("Cancel this account payment from Customer Account Collection or Supplier Account Settlement, then record its corrected replacement."); return false; }
+    if (original?.settlementId) { alert(t("Cancel this account payment from Customer Account Collection or Supplier Account Settlement, then record its corrected replacement.")); return false; }
     const amount = Number(form.amount);
     const fxRate = Number(form.fxRate);
     if (!original || !Number.isFinite(amount) || amount <= 0 || !Number.isFinite(fxRate) || fxRate <= 0 || !form.paidDate) {
-      alert("Enter a positive amount, exchange rate and payment date.");
+      alert(t("Enter a positive amount, exchange rate and payment date."));
       return false;
     }
     const payment = { ...original, amount, currency: form.currency, fxRate, paidDate: form.paidDate, note: form.note, updatedAt: new Date().toISOString(), updatedBy: user?.email || "unknown" };
     const allocated = (original.allocations || []).reduce((sum, item) => sum + Number(item.amountUsd || 0), 0);
     if (allocated > paymentAmountUsd(payment, shipment, activeFxRate) + 0.01) {
-      alert("Amount is below the allocated total. Delete this payment and record the corrected allocations.");
+      alert(t("Amount is below the allocated total. Delete this payment and record the corrected allocations."));
       return false;
     }
     const update = (item) => normalizeShipment(withTimeline({ ...item, payments: getPayments(item).map((row) => row.id === paymentId ? payment : row) }, createTimelineEvent("Payment", "Payment updated", `${paymentId} | ${money(amount, payment.currency)}`)));
@@ -2647,7 +2657,7 @@ function addShipmentFromForm(e) {
 
   function addInvoicePayment(shipmentId, invoice, invoicePaymentForm) {
     if (!canManagePayments) {
-      alert("Only admin can add payments.");
+      alert(t("Only admin can add payments."));
       return;
     }
 
@@ -2670,7 +2680,7 @@ function addShipmentFromForm(e) {
     setShipments((previous) => previous.map((shipment) => {
       if (shipment.id !== shipmentId) return shipment;
       if (shipment.financialClosed) {
-        alert("This financial file is closed. Reopen it before recording payments.");
+        alert(t("This financial file is closed. Reopen it before recording payments."));
         return shipment;
       }
       const updated = normalizeShipment(withTimeline(
@@ -2685,14 +2695,14 @@ function addShipmentFromForm(e) {
 
   function addAllocatedInvoicePayment(shipmentId, invoicePaymentForm, allocations) {
     if (!canManagePayments) {
-      alert("Only admin can add payments.");
+      alert(t("Only admin can add payments."));
       return;
     }
     const validAllocations = allocations
       .map((allocation) => ({ invoiceId: allocation.invoiceId, amountUsd: Number(allocation.amountUsd || 0) }))
       .filter((allocation) => allocation.invoiceId && allocation.amountUsd > 0);
     if (!validAllocations.length) {
-      alert("Please allocate at least one amount to an invoice.");
+      alert(t("Please allocate at least one amount to an invoice."));
       return;
     }
 
@@ -2700,7 +2710,7 @@ function addShipmentFromForm(e) {
     setShipments((previous) => previous.map((shipment) => {
       if (shipment.id !== shipmentId) return shipment;
       if (shipment.financialClosed) {
-        alert("This financial file is closed. Reopen it before recording payments.");
+        alert(t("This financial file is closed. Reopen it before recording payments."));
         return shipment;
       }
       const ledger = getShipmentFinancialLedger(shipment, activeFxRate);
@@ -2736,14 +2746,14 @@ function addShipmentFromForm(e) {
 
   function assignInvoicePayment(shipmentId, paymentId, invoiceId) {
     if (!canManagePayments) {
-      alert("Only admin can allocate payments.");
+      alert(t("Only admin can allocate payments."));
       return;
     }
     let updatedSelected = null;
     setShipments((previous) => previous.map((shipment) => {
       if (shipment.id !== shipmentId) return shipment;
       if (shipment.financialClosed) {
-        alert("This financial file is closed. Reopen it before allocating payments.");
+        alert(t("This financial file is closed. Reopen it before allocating payments."));
         return shipment;
       }
       const updated = normalizeShipment(withTimeline({
@@ -2832,11 +2842,11 @@ function addShipmentFromForm(e) {
   function addTaskToShipment(e) {
     e.preventDefault();
     if (!canEditOperation) {
-      alert("You do not have permission to add tasks.");
+      alert(t("You do not have permission to add tasks."));
       return;
     }
     if (!taskForm.shipmentId || !taskForm.title.trim() || !taskForm.dueDate) {
-      alert("Please select shipment, task title, and due date.");
+      alert(t("Please select shipment, task title, and due date."));
       return;
     }
 
@@ -2870,7 +2880,7 @@ function addShipmentFromForm(e) {
 
   function createAutoTasksForShipment(shipment) {
     if (!canEditOperation) {
-      alert("You do not have permission to create tasks.");
+      alert(t("You do not have permission to create tasks."));
       return;
     }
     const existingTitles = new Set(getTasks(shipment).map((task) => task.title));
@@ -2921,7 +2931,7 @@ function addShipmentFromForm(e) {
       });
     }
     if (!autoTasks.length) {
-      alert("No Cut-Off/ETD/ETA date found, or auto reminder tasks already exist.");
+      alert(t("No Cut-Off/ETD/ETA date found, or auto reminder tasks already exist."));
       return;
     }
 
@@ -2942,7 +2952,7 @@ function addShipmentFromForm(e) {
 
   function toggleTaskStatus(shipmentId, taskId) {
     if (!canEditOperation) {
-      alert("You do not have permission to update tasks.");
+      alert(t("You do not have permission to update tasks."));
       return;
     }
     let updatedSelected = null;
@@ -2968,10 +2978,10 @@ function addShipmentFromForm(e) {
 
   function deleteTask(shipmentId, taskId) {
     if (role !== "admin") {
-      alert("Only admin can delete tasks.");
+      alert(t("Only admin can delete tasks."));
       return;
     }
-    if (!confirm("Delete this task?")) return;
+    if (!confirm(t("Delete this task?"))) return;
     let updatedSelected = null;
     setShipments((prev) =>
       prev.map((s) => {
@@ -2990,18 +3000,18 @@ function addShipmentFromForm(e) {
 
   function deletePayment(shipmentId, paymentId) {
     if (getPayments(shipments.find((item) => item.id === shipmentId) || {}).some((payment) => payment.id === paymentId && payment.settlementId)) {
-      alert("Cancel this entire payment from Customer Account Collection or Supplier Account Settlement.");
+      alert(t("Cancel this entire payment from Customer Account Collection or Supplier Account Settlement."));
       return;
     }
     if (shipments.find((item) => item.id === shipmentId)?.financialClosed) {
-      alert("Reopen this financial file before deleting payments.");
+      alert(t("Reopen this financial file before deleting payments."));
       return;
     }
     if (!canManagePayments) {
-      alert("Only admin can delete payments.");
+      alert(t("Only admin can delete payments."));
       return;
     }
-    if (!confirm("Delete this payment record?")) return;
+    if (!confirm(t("Delete this payment record?"))) return;
 
     let updatedSelected = null;
     setShipments((prev) =>
@@ -3020,7 +3030,7 @@ function addShipmentFromForm(e) {
   }
 
   function deleteShipment(id) {
-    if (!confirm("Delete this shipment?")) return;
+    if (!confirm(t("Delete this shipment?"))) return;
     setShipments((prev) => prev.filter((s) => s.id !== id));
     if (selectedShipment?.id === id) {
       setSelectedShipment(null);
@@ -3029,7 +3039,7 @@ function addShipmentFromForm(e) {
   }
 
   function deleteTransport(shipmentId, index) {
-    if (!confirm("Delete this local transport cost?")) return;
+    if (!confirm(t("Delete this local transport cost?"))) return;
     setShipments((prev) =>
       prev.map((s) => {
         if (s.id !== shipmentId) return s;
@@ -3044,10 +3054,10 @@ function addShipmentFromForm(e) {
 
   function deleteExpense(shipmentId, index) {
     if (!canEditCore) {
-      alert("You do not have permission to delete expenses.");
+      alert(t("You do not have permission to delete expenses."));
       return;
     }
-    if (!confirm("Delete this expense?")) return;
+    if (!confirm(t("Delete this expense?"))) return;
     setShipments((prev) =>
       prev.map((s) => {
         if (s.id !== shipmentId) return s;
@@ -3087,10 +3097,10 @@ function addShipmentFromForm(e) {
       if (error) throw error;
       localStorage.setItem(`freight_last_backup_${user.id}`, today);
       setSaveStatus(manual ? "Backup saved today" : "Daily backup saved");
-      if (manual) alert("Backup saved successfully.");
+      if (manual) alert(t("Backup saved successfully."));
     } catch (error) {
       console.error("Backup failed:", error);
-      if (manual) alert("Backup failed. Please check Supabase backup table setup.");
+      if (manual) alert(t("Backup failed. Please check Supabase backup table setup."));
     }
   }
 
@@ -3133,11 +3143,11 @@ function importLocalBackup(event) {
       const backupPorts = Array.isArray(data.ports) ? data.ports : [];
 
       if (!backupShipments.length && !backupCustomers.length && !backupSuppliers.length && !backupPorts.length) {
-        alert("This backup file does not contain Freight OS data.");
+        alert(t("This backup file does not contain Freight OS data."));
         return;
       }
 
-      if (!confirm("Import this local backup? Current data will be replaced by the backup file.")) return;
+      if (!confirm(t("Import this local backup? Current data will be replaced by the backup file."))) return;
 
       setShipments(dedupeShipments(backupShipments));
       setCustomers(backupCustomers);
@@ -3147,10 +3157,10 @@ function importLocalBackup(event) {
       setSelectedShipment(null);
       setTab("dashboard");
       setSaveStatus("Backup imported - syncing online...");
-      alert("Backup imported successfully.");
+      alert(t("Backup imported successfully."));
     } catch (error) {
       console.error("Backup import failed:", error);
-      alert("Could not import backup. Please select a valid Freight OS backup JSON file.");
+      alert(t("Could not import backup. Please select a valid Freight OS backup JSON file."));
     } finally {
       event.target.value = "";
     }
@@ -3170,7 +3180,8 @@ function importLocalBackup(event) {
   }, [user?.id, onlineDataLoaded]);
 
   async function signOut() {
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error) { alert(error.message); return; }
     setUser(null);
     setProfile(null);
     setShipments([]);
@@ -3197,7 +3208,7 @@ function importLocalBackup(event) {
       }));
     } catch (error) {
       console.error("Auto exchange update failed:", error);
-      alert("Could not update automatically. Use manual rate for now.");
+      alert(t("Could not update automatically. Use manual rate for now."));
     } finally {
       setFxLoading(false);
     }
@@ -3212,7 +3223,7 @@ function importLocalBackup(event) {
   }
 
   if (!user) {
-    return <Login onLogin={setUser} />;
+    return <Login onLogin={setUser} auth={supabase.auth} />;
   }
 
   if (presentation) {
@@ -3222,71 +3233,27 @@ function importLocalBackup(event) {
   return (
     <div className="shell">
       <MobileNavigation tab={tab} onNavigate={setTab} canSeeFinance={canSeeFinance} canEditCore={canEditCore} role={role} onSignOut={signOut} saveStatus={saveStatus} />
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brandIcon">⚓</div>
-          <div>
-            <h2>Freight OS</h2>
-            <p>Maritime Management</p>
-          </div>
-        </div>
-
-        <nav className="menu">
-          <button className={tab === "dashboard" ? "active" : ""} onClick={() => setTab("dashboard")}>◇ Dashboard</button>
-          <button className={tab === "shipments" ? "active" : ""} onClick={() => setTab("shipments")}>▣ Shipments</button>
-          <button className={tab === "customers" ? "active" : ""} onClick={() => setTab("customers")}>👥 Customers</button>
-          <button className={tab === "suppliers" ? "active" : ""} onClick={() => setTab("suppliers")}>🏢 Companies</button>
-          {canEditCore && <button className={tab === "booking" ? "active" : ""} onClick={() => setTab("booking")}>+ Booking</button>}
-          {canSeeFinance && <button className={tab === "financialManagement" ? "active" : ""} onClick={() => setTab("financialManagement")}>▤ Financial Management</button>}
-          <button className={tab === "tasks" ? "active" : ""} onClick={() => setTab("tasks")}>⏰ Tasks</button>
-          <button className={tab === "operationCenter" ? "active" : ""} onClick={() => setTab("operationCenter")}>Operation Center</button>
-          {canSeeFinance && <button className={tab === "exchange" ? "active" : ""} onClick={() => setTab("exchange")}>💱 Exchange Rate</button>}
-          <button className={tab === "ports" ? "active" : ""} onClick={() => setTab("ports")}>⚓ Ports</button>
-          <button className={tab === "reports" ? "active" : ""} onClick={() => setTab("reports")}>📊 Reports</button>
-          {role === "admin" && <button className={tab === "audit" ? "active" : ""} onClick={() => setTab("audit")}>▤ Audit Log</button>}
-          {role === "admin" && <button className={tab === "settings" ? "active" : ""} onClick={() => setTab("settings")}>⚙️ Settings</button>}
-          <button className={tab === "api" ? "active" : ""} onClick={() => setTab("api")}>🛰 API Center</button>
-        </nav>
-
-        {canSeeFinance && (
-          <div className="sidebarSummary">
-            <h4>Financial Summary</h4>
-            <p>FX <b className="green">{activeFxRate}</b></p>
-            <p>Revenue <b className="green">{money(totals.revenue)}</b></p>
-            <p>Total Costs <b className="orange">{money(totals.costs)}</b></p>
-            <p>Net <b className="green">{money(totals.netProfit)}</b></p>
-            <span>⚠ Unpaid {totals.unpaid}</span>
-            <span>🚢 At Sea {totals.atSea}</span>
-            <span>✅ Arrived {totals.arrived}</span>
-          </div>
-        )}
-        <button className="logoutBtn" onClick={signOut}>Logout</button>
-      </aside>
+      <AppSidebar tab={tab} onNavigate={setTab} canSeeFinance={canSeeFinance} canEditCore={canEditCore} role={role} onSignOut={signOut} activeFxRate={activeFxRate} totals={totals} saveStatus={saveStatus} />
 
       <main className="main">
-        <header className="hero">
-          <div>
-            <p className="userLine">User: {user?.email} | Role: {role} | {saveStatus}</p>
-            <h1>{getTitle(tab)}</h1>
-            <p>Container shipment management system</p>
-          </div>
+        <WorkspaceHeader tab={tab} email={user?.email} role={role} saveStatus={saveStatus}>
           <div className="globalSearchBox">
-            <input value={globalSearch} onChange={(event) => setGlobalSearch(event.target.value)} placeholder="Search shipment, booking, customer, invoice, document..." />
+            <input aria-label={t("Search shipments, customers and invoices")} value={globalSearch} onChange={(event) => setGlobalSearch(event.target.value)} placeholder={t("Search shipment, booking, customer, invoice, document...")} />
             {globalSearchResults.length > 0 && (
               <div className="globalSearchResults">
                 {globalSearchResults.map((result, index) => (
                   <button key={`${result.shipment.id}-${result.type}-${index}`} type="button" onClick={() => { openShipmentDetails(result.shipment); setGlobalSearch(""); }}>
                     <b>{result.type}</b>
                     <span>{result.label}</span>
-                    <small>{result.shipment.id} | {result.shipment.customer || "No customer"}</small>
+                    <small>{result.shipment.id} | {result.shipment.customer || t("No customer")}</small>
                   </button>
                 ))}
               </div>
             )}
           </div>
 {canSeeFinance && <PresentationSetup ownerId={user.id} customers={customers} suppliers={suppliers} shipments={shipments} rate={activeFxRate} onActivate={setPresentation} />}
-          {canEditCore && <button onClick={() => setTab("booking")}>+ New Shipment</button>}
-        </header>
+          {canEditCore && <button onClick={() => setTab("booking")}>{t("+ New Shipment")}</button>}
+        </WorkspaceHeader>
 
         {tab === "dashboard" && <DashboardScreen totals={totals} taskDashboard={taskDashboard} canSeeFinance={canSeeFinance} notifications={notifications} clearNotifications={clearNotifications} markNotificationRead={markNotificationRead} actionCenter={actionCenter} financialDashboard={financialDashboard} cashPosition={cashPosition} monthlyFinancialDashboard={monthlyFinancialDashboard} financialMonth={financialMonth} setFinancialMonth={setFinancialMonth} dashboardCharts={dashboardCharts} shipments={shipments} activeFxRate={activeFxRate} openShipmentDetails={openShipmentDetails} />}
 

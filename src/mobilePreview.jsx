@@ -5,7 +5,7 @@ import { ShipmentsScreen } from "./screens/ShipmentsScreen";
 import { FinancePreview } from "./financePreview";
 import { ReportsPreview } from "./reportsPreview";
 import { Preview as OperationPreview } from "./operationPreview";
-import "./index.css";
+import "./styles/fsc-workspace.css";
 
 const files = ["FCL", "Air", "RoadFull"].map((cargoType, index) => ({
   id: "SHP-2026-" + (103 - index), bookingNo: "BOOK-" + (500 + index), customer: "Demo Trading " + (index + 1),

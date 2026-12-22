@@ -1,9 +1,10 @@
 import React, { useState } from "react";
+import { t } from "./i18n";
 import { createRoot } from "react-dom/client";
 import { FinancialManagementScreen } from "./screens/FinancialManagementScreen";
 import { allocateSupplierSettlement, supplierOpenInvoices } from "./utils/supplierSettlement";
 import { getNextFinancialInvoiceNumber, getInvoicePaymentType } from "./utils/freight";
-import "./index.css";
+import "./styles/fsc-workspace.css";
 
 const customers = [{ id: "a", name: "Demo Trading" }, { id: "b", name: "Demo Industries" }];
 const suppliers = [{ id: "s", name: "Demo Sea Carrier", type: "Shipping Line" }, { id: "a", name: "Demo Airline", type: "Airline" }, { id: "r", name: "Demo Road Carrier", type: "Road Transport" }, { id: "t", name: "Demo Trucking", type: "Local Transport" }];
@@ -23,7 +24,7 @@ export function FinancePreview() {
   const change = (id, fn) => setShipments((previous) => previous.map((shipment) => shipment.id === id ? fn(shipment) : shipment));
   const appendPayment = (shipment, payment) => ({ ...shipment, payments: [...shipment.payments, { ...payment, id: crypto.randomUUID() }] });
   return <main className="financePreviewShell">
-    <div className="financePreviewBar"><span className="badge">Local Demo / No live data</span><select aria-label="Preview permissions" value={mode} onChange={(event) => setMode(event.target.value)}><option value="owner">Owner</option><option value="viewer">Read-only</option><option value="supplier">Supplier Presentation</option></select></div>
+    <div className="financePreviewBar"><span className="badge">{t("Local demo / No live data")}</span><select aria-label="Preview permissions" value={mode} onChange={(event) => setMode(event.target.value)}><option value="owner">{t("Owner")}</option><option value="viewer">{t("Read-only")}</option><option value="supplier">{t("Supplier Presentation")}</option></select></div>
     <FinancialManagementScreen key={mode} shipments={shipments} customers={customers} suppliers={suppliers} activeFxRate={40} canManagePayments={mode === "owner"} hideSales={mode === "supplier"}
       saveFinancialInvoice={(id, form, editingId, calculatedId) => change(id, (shipment) => {
         const invoice = { ...form, id: editingId || crypto.randomUUID(), invoiceNo: editingId ? form.invoiceNo : getNextFinancialInvoiceNumber(shipment, form.invoiceType), amount: Number(form.amount), quantity: Number(form.quantity || 1), taxRate: Number(form.taxRate || 0) };

@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 import { useState } from "react";
 import { FormField } from "../components/freightComponents";
 import { getShipmentFinancialLedger, money } from "../utils/freight";
@@ -61,54 +62,54 @@ export function CustomersScreen({ canEditCore, addCustomer, customerForm, update
     <section className="panel operationalPage">
       <div className="panelHead">
         <div>
-          <h2>Customers</h2>
-          <p className="smallText">Client profiles, balances, activity, and quick shipment access.</p>
+          <h2>{t("Customers")}</h2>
+          <p className="smallText">{t("Client profiles, balances, activity, and quick shipment access.")}</p>
         </div>
       </div>
 
       <section className="opsMetrics">
-        <div><small>Customers</small><b>{summary.customers}</b></div>
-        <div><small>Active</small><b>{summary.active}</b></div>
-        <div><small>Open Balance</small><b>{money(summary.open)}</b></div>
-        <div><small>Total Sales</small><b>{money(summary.sales)}</b></div>
+        <div><small>{t("Customers")}</small><b>{summary.customers}</b></div>
+        <div><small>{t("Active")}</small><b>{summary.active}</b></div>
+        <div><small>{t("Open Balance")}</small><b>{money(summary.open)}</b></div>
+        <div><small>{t("Total Sales")}</small><b>{money(summary.sales)}</b></div>
       </section>
 
       <div className="opsLayout">
         <div className="opsFormPanel">
-          <h3>{editingCustomerId ? "Edit Customer" : "Add Customer"}</h3>
+          <h3>{editingCustomerId ? t("Edit Customer") : t("Add Customer")}</h3>
           {canEditCore ? (
             <form onSubmit={addCustomer}>
               <div className="formGrid one">
-                <FormField label="Customer Name"><input value={customerForm.name} onChange={(e) => updateCustomer("name", e.target.value)} /></FormField>
-                <FormField label="Contact Person"><input value={customerForm.contact} onChange={(e) => updateCustomer("contact", e.target.value)} /></FormField>
-                <FormField label="Phone"><input value={customerForm.phone} onChange={(e) => updateCustomer("phone", e.target.value)} /></FormField>
-                <FormField label="Email"><input type="email" value={customerForm.email} onChange={(e) => updateCustomer("email", e.target.value)} /></FormField>
-                <FormField label="Secondary Contact"><input value={customerForm.secondaryContact || ""} onChange={(e) => updateCustomer("secondaryContact", e.target.value)} /></FormField>
-                <FormField label="Secondary Email"><input type="email" value={customerForm.secondaryEmail || ""} onChange={(e) => updateCustomer("secondaryEmail", e.target.value)} /></FormField>
-                <FormField label="Country"><input value={customerForm.country} onChange={(e) => updateCustomer("country", e.target.value)} /></FormField>
-                <FormField label="Credit Limit USD"><input type="number" step="0.01" value={customerForm.creditLimitUsd || ""} onChange={(e) => updateCustomer("creditLimitUsd", e.target.value)} /></FormField>
-                <FormField label="Note"><input value={customerForm.note} onChange={(e) => updateCustomer("note", e.target.value)} /></FormField>
+                <FormField label={t("Customer Name")}><input value={customerForm.name} onChange={(e) => updateCustomer("name", e.target.value)} /></FormField>
+                <FormField label={t("Contact Person")}><input value={customerForm.contact} onChange={(e) => updateCustomer("contact", e.target.value)} /></FormField>
+                <FormField label={t("Phone")}><input value={customerForm.phone} onChange={(e) => updateCustomer("phone", e.target.value)} /></FormField>
+                <FormField label={t("Email")}><input type="email" value={customerForm.email} onChange={(e) => updateCustomer("email", e.target.value)} /></FormField>
+                <FormField label={t("Secondary Contact")}><input value={customerForm.secondaryContact || ""} onChange={(e) => updateCustomer("secondaryContact", e.target.value)} /></FormField>
+                <FormField label={t("Secondary Email")}><input type="email" value={customerForm.secondaryEmail || ""} onChange={(e) => updateCustomer("secondaryEmail", e.target.value)} /></FormField>
+                <FormField label={t("Country")}><input value={customerForm.country} onChange={(e) => updateCustomer("country", e.target.value)} /></FormField>
+                <FormField label={t("Credit Limit USD")}><input type="number" step="0.01" value={customerForm.creditLimitUsd || ""} onChange={(e) => updateCustomer("creditLimitUsd", e.target.value)} /></FormField>
+                <FormField label={t("Note")}><input value={customerForm.note} onChange={(e) => updateCustomer("note", e.target.value)} /></FormField>
               </div>
               <div className="actions mt">
-                <button className="saveBtn" type="submit">{editingCustomerId ? "Save Customer" : "Add Customer"}</button>
-                {editingCustomerId && <button className="ghostBtn" type="button" onClick={cancelEditCustomer}>Cancel</button>}
+                <button className="saveBtn" type="submit">{editingCustomerId ? t("Save Customer") : t("Add Customer")}</button>
+                {editingCustomerId && <button className="ghostBtn" type="button" onClick={cancelEditCustomer}>{t("Cancel")}</button>}
               </div>
             </form>
           ) : (
-            <p className="smallText">You can view customers, but cannot edit them.</p>
+            <p className="smallText">{t("You can view customers, but cannot edit them.")}</p>
           )}
         </div>
 
         <div className="opsListPanel">
           <div className="opsToolbar">
-            <FormField label="Search"><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, email, phone..." /></FormField>
-            <FormField label="View">
+            <FormField label={t("Search")}><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Name, email, phone...")} /></FormField>
+            <FormField label={t("View")}>
               <select value={viewFilter} onChange={(event) => setViewFilter(event.target.value)}>
-                <option value="all">All Customers</option>
-                <option value="active">Active</option>
-                <option value="balance">Has Balance</option>
-                <option value="missingEmail">Missing Email</option>
-                <option value="top">Top Sales</option>
+                <option value="all">{t("All Customers")}</option>
+                <option value="active">{t("Active")}</option>
+                <option value="balance">{t("Has Balance")}</option>
+                <option value="missingEmail">{t("Missing Email")}</option>
+                <option value="top">{t("Top Sales")}</option>
               </select>
             </FormField>
           </div>
@@ -119,37 +120,37 @@ export function CustomersScreen({ canEditCore, addCustomer, customerForm, update
                 <div className="opsCardHead">
                   <div>
                     <b>{customer.name}</b>
-                    <p>{customer.contact || "No contact"} {customer.phone ? `| ${customer.phone}` : ""}</p>
+                    <p>{customer.contact || t("No contact")} {customer.phone ? `| ${customer.phone}` : ""}</p>
                   </div>
-                  <span className={profile.remaining > Number(customer.creditLimitUsd || 0) && Number(customer.creditLimitUsd || 0) > 0 ? "dangerBtn" : profile.remaining > 0.01 ? "paymentBadge" : "badge"}>{profile.remaining > Number(customer.creditLimitUsd || 0) && Number(customer.creditLimitUsd || 0) > 0 ? "Over Limit" : profile.remaining > 0.01 ? "Balance" : "Clear"}</span>
+                  <span className={profile.remaining > Number(customer.creditLimitUsd || 0) && Number(customer.creditLimitUsd || 0) > 0 ? "dangerBtn" : profile.remaining > 0.01 ? "paymentBadge" : "badge"}>{profile.remaining > Number(customer.creditLimitUsd || 0) && Number(customer.creditLimitUsd || 0) > 0 ? t("Over Limit") : profile.remaining > 0.01 ? t("Balance") : t("Clear")}</span>
                 </div>
-                <p>{customer.email || "No email"} {customer.secondaryEmail ? `| Alt: ${customer.secondaryEmail}` : ""} {customer.country ? `| ${customer.country}` : ""}</p>
+                <p>{customer.email || t("No email")} {customer.secondaryEmail ? `| Alt: ${customer.secondaryEmail}` : ""} {customer.country ? `| ${customer.country}` : ""}</p>
                 {customer.note && <p>{customer.note}</p>}
                 <div className="customer360Metrics">
-                  <span><small>Files</small><b>{profile.shipments.length}</b></span>
-                  <span><small>Invoices</small><b>{profile.invoices}</b></span>
-                  <span><small>Sales</small><b>{money(profile.sales)}</b></span>
-                  <span><small>Open</small><b>{money(profile.remaining)}</b></span>
-                  <span><small>Profit</small><b>{money(profile.profit)}</b></span>
+                  <span><small>{t("Files")}</small><b>{profile.shipments.length}</b></span>
+                  <span><small>{t("Invoices")}</small><b>{profile.invoices}</b></span>
+                  <span><small>{t("Sales")}</small><b>{money(profile.sales)}</b></span>
+                  <span><small>{t("Open")}</small><b>{money(profile.remaining)}</b></span>
+                  <span><small>{t("Profit")}</small><b>{money(profile.profit)}</b></span>
                 </div>
-                <p className="smallText">Credit limit: {Number(customer.creditLimitUsd || 0) ? money(customer.creditLimitUsd) : "Not set"} | Available: {Number(customer.creditLimitUsd || 0) ? money(Number(customer.creditLimitUsd || 0) - profile.remaining) : "-"}</p>
-                {profile.latestShipment && <p className="smallText">Last file: {profile.latestShipment.id} | ETA {profile.latestShipment.eta || "Not set"}</p>}
+                <p className="smallText">{t("Credit limit:")} {Number(customer.creditLimitUsd || 0) ? money(customer.creditLimitUsd) : t("Not set")} {t("| Available:")} {Number(customer.creditLimitUsd || 0) ? money(Number(customer.creditLimitUsd || 0) - profile.remaining) : "-"}</p>
+                {profile.latestShipment && <p className="smallText">{t("Last file:")} {profile.latestShipment.id} {t("| ETA")} {profile.latestShipment.eta || t("Not set")}</p>}
                 <div className="customerShipments">
                   {profile.shipments.slice(0, 3).map((shipment) => (
                     <button key={shipment.id} type="button" onClick={() => openShipmentDetails(shipment)}>
-                      {shipment.id} | {shipment.status} | {shipment.pol} - {shipment.pod}
+                      {shipment.id} | {t(shipment.status)} | {shipment.pol} - {shipment.pod}
                     </button>
                   ))}
                 </div>
                 {canEditCore && (
                   <div className="actions mt">
-                    <button className="ghostBtn" onClick={() => startEditCustomer(customer)}>Edit</button>
-                    {role === "admin" && <button className="dangerBtn" onClick={() => deleteCustomer(customer.id)}>Delete</button>}
+                    <button className="ghostBtn" onClick={() => startEditCustomer(customer)}>{t("Edit")}</button>
+                    {role === "admin" && <button className="dangerBtn" onClick={() => deleteCustomer(customer.id)}>{t("Delete")}</button>}
                   </div>
                 )}
               </div>
             ))}
-            {customerRows.length === 0 && <div className="emptyState"><b>No customers found.</b><p>Try a different search or view filter.</p></div>}
+            {customerRows.length === 0 && <div className="emptyState"><b>{t("No customers found.")}</b><p>{t("Try a different search or view filter.")}</p></div>}
           </div>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 import { useMemo, useState } from "react";
 import { FormField } from "../components/freightComponents";
 import { getShipmentAuditEvents } from "../utils/freight";
@@ -22,15 +23,15 @@ export function AuditLogScreen({ shipments, openShipmentDetails }) {
     <section className="panel">
       <div className="panelHead">
         <div>
-          <h2>Audit Log</h2>
-          <p>All operational, finance, document, share, and task activity in one management log.</p>
+          <h2>{t("Audit Log")}</h2>
+          <p>{t("All operational, finance, document, share, and task activity in one management log.")}</p>
         </div>
       </div>
       <div className="filtersGrid">
-        <FormField label="Search"><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="User, shipment, customer, action..." /></FormField>
-        <FormField label="Type">
+        <FormField label={t("Search")}><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("User, shipment, customer, action...")} /></FormField>
+        <FormField label={t("Type")}>
           <select value={type} onChange={(event) => setType(event.target.value)}>
-            {types.map((item) => <option key={item} value={item}>{item === "all" ? "All Types" : item}</option>)}
+            {types.map((item) => <option key={item} value={item}>{item === "all" ? t("All Types") : item}</option>)}
           </select>
         </FormField>
       </div>
@@ -38,13 +39,13 @@ export function AuditLogScreen({ shipments, openShipmentDetails }) {
         <table>
           <thead>
             <tr>
-              <th>Date</th>
-              <th>Type</th>
-              <th>Shipment</th>
-              <th>Customer</th>
-              <th>User</th>
-              <th>Action</th>
-              <th>Note</th>
+              <th>{t("Date")}</th>
+              <th>{t("Type")}</th>
+              <th>{t("Shipment")}</th>
+              <th>{t("Customer")}</th>
+              <th>{t("User")}</th>
+              <th>{t("Action")}</th>
+              <th>{t("Note")}</th>
             </tr>
           </thead>
           <tbody>
@@ -53,16 +54,16 @@ export function AuditLogScreen({ shipments, openShipmentDetails }) {
                 const shipment = shipments.find((item) => item.id === event.shipmentId);
                 if (shipment) openShipmentDetails(shipment);
               }}>
-                <td>{event.date ? new Date(event.date).toLocaleString() : "Not set"}</td>
-                <td><span className="badge">{event.type || "Event"}</span></td>
+                <td>{event.date ? new Date(event.date).toLocaleString() : t("Not set")}</td>
+                <td><span className="badge">{event.type || t("Event")}</span></td>
                 <td>{event.shipmentId}</td>
-                <td>{event.shipmentCustomer || "Not set"}</td>
-                <td>{event.user || "unknown"}</td>
+                <td>{event.shipmentCustomer || t("Not set")}</td>
+                <td>{event.user || t("unknown")}</td>
                 <td><b>{event.title}</b></td>
                 <td>{event.note || ""}</td>
               </tr>
             ))}
-            {events.length === 0 && <tr><td colSpan="7">No audit events found.</td></tr>}
+            {events.length === 0 && <tr><td colSpan="7">{t("No audit events found.")}</td></tr>}
           </tbody>
         </table>
       </div>

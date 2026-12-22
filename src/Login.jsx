@@ -1,48 +1,46 @@
 import { useState } from "react";
-import { supabase } from "./supabase";
+import { Brand } from "./components/Brand";
+import { PreferenceControls } from "./components/PreferenceControls";
+import { useTranslation } from "react-i18next";
 
-export default function Login({ onLogin }) {
+export default function Login({ onLogin, onBack, auth }) {
+  const { t } = useTranslation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [mode, setMode] = useState("login");
   const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
 
   async function handleLogin(e) {
     e.preventDefault();
     setLoading(true);
-
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
-
-    setLoading(false);
-
-    if (error) {
-      alert(error.message);
-      return;
-    }
-
-    onLogin(data.user);
+    setMessage("");
+    try {
+      const { data, error } = await auth.signInWithPassword({ email: email.trim(), password });
+      if (error) { setMessage(error.code === "invalid_credentials" ? "Invalid email or password." : error.message); return; }
+      await onLogin(data.user);
+    } catch { setMessage("Could not sign in. Please try again."); }
+    finally { setLoading(false); }
   }
 
   async function handleSignUp(e) {
     e.preventDefault();
 
     if (!email || !password) {
-      alert("Please enter email and password.");
+      setMessage("Please enter email and password.");
       return;
     }
 
     if (password.length < 6) {
-      alert("Password must be at least 6 characters.");
+      setMessage("Password must be at least 6 characters.");
       return;
     }
 
     setLoading(true);
-
-    const { data, error } = await supabase.auth.signUp({
+    setMessage("");
+    try {
+    const { data, error } = await auth.signUp({
       email: email.trim(),
       password,
       options: {
@@ -52,63 +50,56 @@ export default function Login({ onLogin }) {
       },
     });
 
-    setLoading(false);
-
     if (error) {
-      alert(error.message);
+      setMessage(error.message);
       return;
     }
 
     if (data.user && data.session) {
-      onLogin(data.user);
+      await onLogin(data.user);
       return;
     }
 
-    alert("Account created. Please check your email to confirm your account, then log in.");
+    setMessage("Account created. Please check your email to confirm your account, then log in.");
     setMode("login");
+    } catch { setMessage("Could not sign in. Please try again."); }
+    finally { setLoading(false); }
   }
 
   return (
     <div className="loginPage">
       <div className="loginCard">
-        <div className="brand loginBrand">
-          <div className="brandIcon">⚓</div>
-          <div>
-            <h2>Freight OS</h2>
-            <p>Maritime Management</p>
-          </div>
-        </div>
+        <Brand />
+        <PreferenceControls />
+        {onBack && <button type="button" className="welcomeBack" onClick={onBack}>{t("Back to welcome")}</button>}
 
         <div className="loginTabs">
           <button
             type="button"
             className={mode === "login" ? "active" : ""}
             onClick={() => setMode("login")}
-          >
-            Login
-          </button>
+          >{t("Login")}</button>
           <button
             type="button"
             className={mode === "signup" ? "active" : ""}
             onClick={() => setMode("signup")}
-          >
-            Create Account
-          </button>
+          >{t("Create Account")}</button>
         </div>
 
-        <h2>{mode === "login" ? "Login" : "Create Account"}</h2>
+        <h2>{mode === "login" ? t("Login") : t("Create Account")}</h2>
         <p className="smallText">
           {mode === "login"
-            ? "Enter your email and password to access the system."
-            : "Create a new account. The admin role can be assigned from Supabase after registration."}
+            ? t("Enter your email and password to access the system.")
+            : t("Create a new account. The admin role can be assigned from Supabase after registration.")}
         </p>
 
+        {message && <p role="alert" className="welcomeError">{t(message)}</p>}
         <form onSubmit={mode === "login" ? handleLogin : handleSignUp} className="formGrid one">
           {mode === "signup" && (
             <div className="formGroup">
-              <label>Full Name</label>
+              <label>{t("Full Name")}</label>
               <input
-                placeholder="Full name"
+                placeholder={t("Full name")}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
               />
@@ -116,10 +107,11 @@ export default function Login({ onLogin }) {
           )}
 
           <div className="formGroup">
-            <label>Email</label>
+            <label>{t("Email")}</label>
             <input
               type="email"
-              placeholder="Email"
+              autoComplete="username"
+              placeholder={t("Email")}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -127,10 +119,11 @@ export default function Login({ onLogin }) {
           </div>
 
           <div className="formGroup">
-            <label>Password</label>
+            <label>{t("Password")}</label>
             <input
               type="password"
-              placeholder="Password"
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              placeholder={t("Password")}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -138,7 +131,7 @@ export default function Login({ onLogin }) {
           </div>
 
           <button className="saveBtn" disabled={loading}>
-            {loading ? "Please wait..." : mode === "login" ? "Login" : "Create Account"}
+            {loading ? t("Please wait...") : mode === "login" ? t("Login") : t("Create Account")}
           </button>
         </form>
       </div>

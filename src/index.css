@@ -2123,12 +2123,12 @@ body:has(dialog:modal) { overflow: hidden; }
   .mobileRecordTable tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; padding: 12px; margin-bottom: 12px; border: 1px solid #37545d; border-radius: 6px; background: #142b34; }
   .mobileRecordTable td { display: block; min-width: 0; white-space: normal; overflow-wrap: anywhere; padding: 7px 0; border: 0; font-size: 14px; }
   .mobileRecordTable td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 5px; font-size: 11px; font-weight: 500; color: #a7c0c8; }
-  .mobileRecordTable td[data-label=Invoice], .mobileRecordTable td[data-label=Party], .mobileRecordTable td[data-label=Action], .mobileRecordTable td[colspan] { grid-column: 1 / -1; }
-  .mobileRecordTable td[data-label=Task], .mobileRecordTable td[data-label="Customer / Route"] { grid-column: 1 / -1; }
+  .mobileRecordTable td[data-field=invoice], .mobileRecordTable td[data-field=party], .mobileRecordTable td[data-field=action], .mobileRecordTable td[colspan] { grid-column: 1 / -1; }
+  .mobileRecordTable td[data-field=task], .mobileRecordTable td[data-field=customer-route] { grid-column: 1 / -1; }
   .operationTable.mobileRecordTable td:first-child { min-width: 0; max-width: none; }
   .operationTaskActions { max-width: none; }
   .operationTaskActions button { min-height: 44px; }
-  .mobileRecordTable td[data-label=Action] { border-top: 1px solid #37545d; margin-top: 7px; padding-top: 10px; }
+  .mobileRecordTable td[data-field=action] { border-top: 1px solid #37545d; margin-top: 7px; padding-top: 10px; }
   .financeFileWorkspace .mobileRecordTable td .actions { min-width: 0; }
   .financeFileWorkspace .mobileRecordTable td button { min-height: 44px; padding: 10px 12px; font-size: 13px; }
   .reportBalanceStrip > div { padding: 12px; }

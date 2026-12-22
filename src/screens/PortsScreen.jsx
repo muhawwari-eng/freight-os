@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 import { useMemo, useState } from "react";
 import { FormField } from "../components/freightComponents";
 import { getLocationType, portLabel } from "../data/defaults";
@@ -32,62 +33,62 @@ export function PortsScreen({ canEditCore, addPort, portForm, updatePort, ports,
     <section className="panel operationalPage">
       <div className="panelHead">
         <div>
-          <h2>Ports & Locations</h2>
-          <p className="smallText">Manage sea ports, international airports, and delivery destinations.</p>
+          <h2>{t("Ports & Locations")}</h2>
+          <p className="smallText">{t("Manage sea ports, international airports, and delivery destinations.")}</p>
         </div>
       </div>
 
-      <div className="directoryTabs" role="tablist" aria-label="Location type">
+      <div className="directoryTabs" role="tablist" aria-label={t("Location type")}>
         {locationTabs.map((tab) => (
           <button key={tab.key} type="button" className={activeType === tab.key ? "active" : ""} onClick={() => selectType(tab.key)}>
-            <span>{tab.label}</span>
+            <span>{t(tab.label)}</span>
             <b>{ports.filter((location) => getLocationType(location) === tab.key).length}</b>
           </button>
         ))}
       </div>
 
       <section className="opsMetrics compactMetrics">
-        <div><small>{activeTab.label}</small><b>{rows.length}</b></div>
-        <div><small>Countries</small><b>{countries}</b></div>
+        <div><small>{t(activeTab.label)}</small><b>{rows.length}</b></div>
+        <div><small>{t("Countries")}</small><b>{countries}</b></div>
       </section>
 
       <div className="opsLayout">
         <div className="opsFormPanel">
-          <h3>Add {activeTab.label.replace(/s$/, "")}</h3>
+          <h3>{t("Add")} {activeTab.label.replace(/s$/, "")}</h3>
           {canEditCore ? (
             <form onSubmit={addPort}>
               <div className="formGrid one">
-                <FormField label="Location Type">
+                <FormField label={t("Location Type")}>
                   <select value={portForm.locationType || activeType} onChange={(event) => selectType(event.target.value)}>
-                    {locationTabs.map((tab) => <option key={tab.key} value={tab.key}>{tab.label}</option>)}
+                    {locationTabs.map((tab) => <option key={tab.key} value={tab.key}>{t(tab.label)}</option>)}
                   </select>
                 </FormField>
                 <FormField label={activeTab.codeLabel}><input value={portForm.code} onChange={(event) => updatePort("code", event.target.value)} placeholder={activeTab.placeholder} /></FormField>
-                <FormField label="Name"><input value={portForm.name} onChange={(event) => updatePort("name", event.target.value)} placeholder={activeType === "Airport" ? "Example: Istanbul Airport" : "Example: Mersin"} /></FormField>
-                <FormField label="Country"><input value={portForm.country} onChange={(event) => updatePort("country", event.target.value)} placeholder="Example: Turkey" /></FormField>
+                <FormField label={t("Name")}><input value={portForm.name} onChange={(event) => updatePort("name", event.target.value)} placeholder={activeType === "Airport" ? t("Example: Istanbul Airport") : t("Example: Mersin")} /></FormField>
+                <FormField label={t("Country")}><input value={portForm.country} onChange={(event) => updatePort("country", event.target.value)} placeholder={t("Example: Turkey")} /></FormField>
               </div>
-              <button className="saveBtn mt" type="submit">Add Location</button>
+              <button className="saveBtn mt" type="submit">{t("Add Location")}</button>
             </form>
-          ) : <p className="smallText">You have read-only access to this directory.</p>}
+          ) : <p className="smallText">{t("You have read-only access to this directory.")}</p>}
         </div>
 
         <div className="opsListPanel">
           <div className="opsToolbar singleSearch">
-            <FormField label={`Search ${activeTab.label}`}><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, code, or country..." /></FormField>
+            <FormField label={t("Search") + " / " + t(activeTab.label)}><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Name, code, or country...")} /></FormField>
           </div>
           <div className="locationTableWrap">
             <table>
-              <thead><tr><th>Code</th><th>Name</th><th>Country</th>{role === "admin" && <th>Action</th>}</tr></thead>
+              <thead><tr><th>{t("Code")}</th><th>{t("Name")}</th><th>{t("Country")}</th>{role === "admin" && <th>{t("Action")}</th>}</tr></thead>
               <tbody>
                 {rows.map((location) => (
                   <tr key={location.code}>
                     <td><b>{location.code}</b></td>
                     <td title={portLabel(location)}>{location.name}</td>
-                    <td>{location.country || "Not set"}</td>
-                    {role === "admin" && <td><button className="dangerBtn" onClick={() => deletePort(location.code)}>Delete</button></td>}
+                    <td>{location.country || t("Not set")}</td>
+                    {role === "admin" && <td><button className="dangerBtn" onClick={() => deletePort(location.code)}>{t("Delete")}</button></td>}
                   </tr>
                 ))}
-                {rows.length === 0 && <tr><td colSpan={role === "admin" ? 4 : 3}>No locations found in this section.</td></tr>}
+                {rows.length === 0 && <tr><td colSpan={role === "admin" ? 4 : 3}>{t("No locations found in this section.")}</td></tr>}
               </tbody>
             </table>
           </div>

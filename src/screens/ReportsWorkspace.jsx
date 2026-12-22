@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 import { useMemo, useState } from "react";
 import { useSmallScreen } from "../utils/responsive";
 import * as XLSX from "xlsx";
@@ -33,6 +34,7 @@ export function ReportsWorkspace(props) {
   ] : []) : report.rows.map((row) => ({ ...row, balanceType: Math.abs(row.closing) < 0.005 ? "Settled" : row.closing < 0 ? side === "Customer" ? "Customer Credit" : "Supplier Advance" : side === "Customer" ? "Receivable" : "Payable" }));
   const metrics = [["Opening USD", report.totals.opening], ["Invoices USD", report.totals.charges], [side === "Customer" ? "Collected USD" : "Paid USD", report.totals.paid], ["Closing Balance USD", report.totals.closing]];
   const title = (side === "Customer" ? "Customer" : "Supplier") + (party ? " Statement / " + name : " Account Balances");
+  const displayTitle = party ? t(side === "Customer" ? "Customer Statement" : "Supplier Statement") + " / " + name : t(side === "Customer" ? "Customer Account Balances" : "Supplier Account Balances");
   function exportReport(format) {
     const body = rows.map((row) => columns.map(([key, , numeric]) => numeric ? Number((row[key] || 0).toFixed(2)) : safeCell(row[key] ?? "")));
     const summary = [["Report", title], ["From", from || "All Dates"], ["To", to || "All Dates"], ...metrics.map(([label, value]) => [label, Number(value.toFixed(2))])];
@@ -65,34 +67,34 @@ export function ReportsWorkspace(props) {
   }
   if (!canSeeFinance) return <ReportsScreen {...props} />;
   return <section className="reportsWorkbench">
-    <nav className="reportViewNav" aria-label="Reports">
-      <button type="button" className={section === "accounts" ? "active" : ""} onClick={() => setSection("accounts")}>Accounts & Balances</button>
-      {!props.previewOnly && <button type="button" className={section === "other" ? "active" : ""} onClick={() => setSection("other")}>Invoices, Cash & Profit</button>}
+    <nav className="reportViewNav" aria-label={t("Reports")}>
+      <button type="button" className={section === "accounts" ? "active" : ""} onClick={() => setSection("accounts")}>{t("Accounts & Balances")}</button>
+      {!props.previewOnly && <button type="button" className={section === "other" ? "active" : ""} onClick={() => setSection("other")}>{t("Invoices, Cash & Profit")}</button>}
     </nav>
     {section === "other" ? <ReportsScreen {...props} hideStatements /> : <section className="panel reportsWorkspace">
-      <div className="panelHead"><h2>Accounts & Balances</h2><div className="actions"><button type="button" className="ghostBtn" disabled={!rows.length || invalid} onClick={() => exportReport("xlsx")}>Export Excel</button><button type="button" className="ghostBtn" disabled={!rows.length || invalid} onClick={() => exportReport("pdf")}>Export PDF</button></div></div>
-      <details className="mobileFilterDisclosure" open={!smallScreen || undefined}><summary>Filters / {from || "All Dates"}{to ? " - " + to : ""}</summary><div className="reportControlBar">
-        <FormField label="Account Type"><select value={side} onChange={(event) => { setSide(event.target.value); setParty(""); setQuery(""); }}><option value="Customer">Customers / Receivables</option><option value="Supplier">Suppliers / Payables</option></select></FormField>
-        <FormField label="Account"><select value={party} onChange={(event) => { setParty(event.target.value); setQuery(""); }}><option value="">All Accounts</option>{options.map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></FormField>
-        <FormField label="Account Search"><input value={query} onChange={(event) => setQuery(event.target.value)} /></FormField>
-        <FormField label="From"><input type="date" value={from} onChange={(event) => setReportFromDate(event.target.value)} /></FormField>
-        <FormField label="To"><input type="date" value={to} onChange={(event) => setReportToDate(event.target.value)} /></FormField>
-        <button type="button" className="ghostBtn" onClick={() => { setReportFromDate(""); setReportToDate(""); setQuery(""); setParty(""); setOpenOnly(false); }}>Clear Filters</button>
-        <label className="reportCheck"><input type="checkbox" checked={openOnly} onChange={(event) => setOpenOnly(event.target.checked)} /> Non-zero Balances</label>
+      <div className="panelHead"><h2>{t("Accounts & Balances")}</h2><div className="actions"><button type="button" className="ghostBtn" disabled={!rows.length || invalid} onClick={() => exportReport("xlsx")}>{t("Export Excel")}</button><button type="button" className="ghostBtn" disabled={!rows.length || invalid} onClick={() => exportReport("pdf")}>{t("Export PDF")}</button></div></div>
+      <details className="mobileFilterDisclosure" open={!smallScreen || undefined}><summary>{t("Filters /")} {from || t("All Dates")}{to ? " - " + to : ""}</summary><div className="reportControlBar">
+        <FormField label={t("Account Type")}><select value={side} onChange={(event) => { setSide(event.target.value); setParty(""); setQuery(""); }}><option value="Customer">{t("Customers / Receivables")}</option><option value="Supplier">{t("Suppliers / Payables")}</option></select></FormField>
+        <FormField label={t("Account")}><select value={party} onChange={(event) => { setParty(event.target.value); setQuery(""); }}><option value="">{t("All Accounts")}</option>{options.map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></FormField>
+        <FormField label={t("Account Search")}><input value={query} onChange={(event) => setQuery(event.target.value)} /></FormField>
+        <FormField label={t("From")}><input type="date" value={from} onChange={(event) => setReportFromDate(event.target.value)} /></FormField>
+        <FormField label={t("To")}><input type="date" value={to} onChange={(event) => setReportToDate(event.target.value)} /></FormField>
+        <button type="button" className="ghostBtn" onClick={() => { setReportFromDate(""); setReportToDate(""); setQuery(""); setParty(""); setOpenOnly(false); }}>{t("Clear Filters")}</button>
+        <label className="reportCheck"><input type="checkbox" checked={openOnly} onChange={(event) => setOpenOnly(event.target.checked)} /> {t("Non-zero Balances")}</label>
       </div></details>
-      {invalid && <p role="alert">From date must be before or equal to To date.</p>}
-      <div className="reportSectionHead"><h3>{title}</h3><span>{rows.length} entries / USD</span></div>
-      {!invalid && <div className="reportBalanceStrip">{metrics.map(([label, value]) => <div key={label}><small>{label}</small><strong>{money(value)}</strong></div>)}</div>}
-      {report.undated > 0 && <p className="reportDateWarning">{report.undated} undated movements{from || to ? " excluded from dated balances" : ""}.</p>}
-      {party && <button type="button" className="linkBtn" onClick={() => { setParty(""); setQuery(""); }}>Back to Account Balances</button>}
-      <div className="tableWrap reportTableWrap"><table className="mobileRecordTable"><thead><tr>{columns.map(([key, label, numeric]) => <th className={numeric ? "reportNumber" : ""} key={key}>{label}</th>)}</tr></thead><tbody>
-        {rows.map((row) => <tr key={row.id}>{columns.map(([key, label, numeric], index) => <td data-label={label} key={key} className={numeric ? "reportNumber" : ""}>
+      {invalid && <p role="alert">{t("From date must be before or equal to To date.")}</p>}
+      <div className="reportSectionHead"><h3>{displayTitle}</h3><span>{rows.length} {t("entries / USD")}</span></div>
+      {!invalid && <div className="reportBalanceStrip">{metrics.map(([label, value]) => <div key={label}><small>{t(label)}</small><strong>{money(value)}</strong></div>)}</div>}
+      {report.undated > 0 && <p className="reportDateWarning">{report.undated} {t("undated movements")}{from || to ? t(" excluded from dated balances") : ""}.</p>}
+      {party && <button type="button" className="linkBtn" onClick={() => { setParty(""); setQuery(""); }}>{t("Back to Account Balances")}</button>}
+      <div className="tableWrap reportTableWrap"><table className="mobileRecordTable"><thead><tr>{columns.map(([key, label, numeric]) => <th className={numeric ? "reportNumber" : ""} key={key}>{t(label)}</th>)}</tr></thead><tbody>
+        {rows.map((row) => <tr key={row.id}>{columns.map(([key, label, numeric], index) => <td data-label={t(label)} key={key} className={numeric ? "reportNumber" : ""}>
           {index === 0 && !party ? <button type="button" className="linkBtn" onClick={() => { setParty(row.id); setQuery(""); }}>{row.party}</button>
             : key === "file" && row.shipment ? <button type="button" className="linkBtn" onClick={() => openShipmentDetails(row.shipment)}>{row.file}</button>
-            : numeric ? money(row[key]) : row[key] || "-"}
-          {key === "reference" && row.calculated && <small>Calculated</small>}
+            : numeric ? money(row[key]) : ["kind", "category", "balanceType"].includes(key) || row.id === "opening" && key === "reference" ? t(row[key]) || "-" : row[key] || "-"}
+          {key === "reference" && row.calculated && <small>{t("Calculated")}</small>}
         </td>)}</tr>)}
-        {!rows.length && <tr><td colSpan={columns.length}>No matching movements or balances.</td></tr>}
+        {!rows.length && <tr><td colSpan={columns.length}>{t("No matching movements or balances.")}</td></tr>}
       </tbody></table></div>
     </section>}
   </section>;

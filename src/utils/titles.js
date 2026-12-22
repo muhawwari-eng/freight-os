@@ -20,5 +20,5 @@ export function getTitle(tab) {
     api: "API Center",
     details: "Shipment Details",
   };
-  return titles[tab] || "Freight OS";
+  return titles[tab] || "FSC Logistics";
 }
