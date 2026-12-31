@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { isShipmentCancelled } from "../src/utils/shipmentStatus.js";
 
 const DEFAULT_OPERATION_EMAIL = "ops@fsclojistik.com";
 const REMINDER_EMAIL_ENDPOINT = "https://api.emailjs.com/api/v1.0/email/send";
@@ -129,6 +130,7 @@ function formatLongDate(value) {
 }
 
 function getReminderEventsForShipment(shipment) {
+  if (isShipmentCancelled(shipment)) return [];
   return [
     { key: "cutOff", label: "Cut-Off Reminder", eventDate: shipment.cutOff },
     { key: "etd", label: "Departure Reminder", eventDate: shipment.etd },

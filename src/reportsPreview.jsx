@@ -20,14 +20,14 @@ const shipments = [
   ] },
 ];
 
-export function ReportsPreview() {
-  const [from, setFrom] = useState("2026-12-01");
-  const [to, setTo] = useState("2026-12-31");
+export function ReportsPreview({ shipments: providedFiles, openShipmentDetails }) {
+  const [from, setFrom] = useState(providedFiles ? "" : "2026-12-01");
+  const [to, setTo] = useState(providedFiles ? "" : "2026-12-31");
   const [file, setFile] = useState(null);
   return <main style={{ maxWidth: 1500, padding: 20, margin: "auto" }}>
     <p className="badge">Local Demo / No live data</p>
-    <ReportsWorkspace previewOnly shipments={shipments} customers={[]} suppliers={[]} activeFxRate={1} canSeeFinance
-      reportFromDate={from} reportToDate={to} setReportFromDate={setFrom} setReportToDate={setTo} openShipmentDetails={setFile} />
+    <ReportsWorkspace previewOnly shipments={providedFiles || shipments} customers={[]} suppliers={[]} activeFxRate={40} canSeeFinance
+      reportFromDate={from} reportToDate={to} setReportFromDate={setFrom} setReportToDate={setTo} openShipmentDetails={openShipmentDetails || setFile} />
     {file && <section className="mt"><h3>{file.id} / {file.bookingNo}</h3><button type="button" onClick={() => setFile(null)}>Close</button></section>}
   </main>;
 }

@@ -1,3 +1,5 @@
+import { isShipmentCancelled } from "./shipmentStatus.js";
+
 export const operationStatuses = ["Pending", "In Progress", "Waiting for Reply", "Completed", "Not Applicable"];
 export const operationPriorities = ["Low", "Normal", "High", "Urgent"];
 export const waitingParties = ["Customer", "Shipping Line", "Agent", "Supplier", "Customs Broker", "Transport Company", "Other"];
@@ -69,7 +71,7 @@ export function taskDeadline(shipment, task) {
 export function taskIndicators(shipment, task, now = Date.now()) {
   const deadline = taskDeadline(shipment, task);
   const due = operationTime(deadline.value, deadline.offset);
-  const open = !operationDone(task);
+  const open = !isShipmentCancelled(shipment) && !operationDone(task);
   const followUp = operationTime(task.nextFollowUp, task.timezoneOffset);
   return { due, open, overdue: open && due < now, soon: open && due >= now && due <= now + 48 * 3600000,
     today: open && Number.isFinite(due) && operationDay(due) === operationDay(now),
@@ -82,6 +84,7 @@ export function operationProgress(shipment) {
   return { total: tasks.length, completed, percent: tasks.length ? Math.round(completed / tasks.length * 100) : 0 };
 }
 export function generateOperationChecklist(shipment, actor, now = new Date().toISOString()) {
+  if (isShipmentCancelled(shipment)) return shipment;
   const mode = operationMode(shipment);
   let template = [...(mode === "air" ? air : mode === "road" ? road : sea)];
   const direction = shipment.operationDirection || (["Cross", "CrossFCL"].includes(shipment.cargoType) ? "Cross Trade" : "Export");
@@ -104,6 +107,7 @@ export function generateOperationChecklist(shipment, actor, now = new Date().toI
 }
 
 export function operationReminderCandidates(shipment, now = Date.now()) {
+  if (isShipmentCancelled(shipment)) return [];
   return (shipment.tasks || []).flatMap((task) => {
     const state = taskIndicators(shipment, task, now);
     if (!state.open) return [];

@@ -1,3 +1,5 @@
+import { financialPartyKey, isCancellationCharge, isShipmentCancelled } from "./shipmentStatus.js";
+
 export function money(value, currency = "USD") {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -24,6 +26,7 @@ export function getPayments(shipment) {
 
 export function getEffectivePayments(shipment) {
   const payments = getPayments(shipment);
+  if (isShipmentCancelled(shipment)) return payments;
   const hasCustomerReceipt = payments.some((payment) => payment.purchaseType === "Customer Receipt");
   if (hasCustomerReceipt || shipment?.paymentStatus !== "Fully Paid") return payments;
 
@@ -168,6 +171,7 @@ export function toLocalDateKey(value) {
 }
 
 export function getReminderEventsForShipment(shipment) {
+  if (isShipmentCancelled(shipment)) return [];
   return [
     { key: "cutOff", label: "Cut-Off Reminder", taskType: "Cut-Off", eventDate: shipment.cutOff, title: "Cut-Off reminder" },
     { key: "etd", label: "Departure Reminder", taskType: "ETD / Departure", eventDate: shipment.etd, title: "Departure / ETD reminder" },
@@ -262,12 +266,18 @@ export function calcExpensesUsd(shipment) {
   return getExpenses(shipment).reduce((sum, e) => sum + Number(e.amountUsd || 0), 0);
 }
 
+export function getReportExpenses(shipment, rate) {
+  if (!isShipmentCancelled(shipment)) return getExpenses(shipment);
+  return getShipmentFinancialLedger(shipment, rate).purchaseRows.filter((row) => row.category === "Expense")
+    .map((row) => ({ company: row.party, type: row.category, amountUsd: row.totalUsd }));
+}
+
 export function getPaymentRate(payment, shipment, exchangeRate) {
   return Number(payment.fxRate || shipment?.fx || exchangeRate || 1) || 1;
 }
 
 export function paymentAmountUsd(payment, shipment, exchangeRate) {
-  const amount = Number(payment.amount || 0);
+  const amount = Number(payment.amount || 0) * (payment.cancellationRefund ? -1 : 1);
   if ((payment.currency || "USD") !== "USD") return amount / getPaymentRate(payment, shipment, exchangeRate);
   return amount;
 }
@@ -299,6 +309,38 @@ export function getInvoicePaymentType(invoice) {
   if (invoice.category === "Air Freight") return "Air Freight";
   if (invoice.category === "Land Freight") return "Land Freight";
   return "Other";
+}
+
+// Resolve parties from the original invoice even after its financial effect is voided.
+export function getPaymentPartySplits(shipment, payment, invoices, exchangeRate) {
+  const invoiceMap = new Map(invoices.map((invoice) => [invoice.id, invoice]));
+  const total = paymentAmountUsd(payment, shipment, exchangeRate);
+  const splits = new Map();
+  let allocated = 0;
+  const add = (side, party, amount) => {
+    const key = side + ":" + financialPartyKey(party);
+    const split = splits.get(key) || { side, party: party || "Unknown", amount: 0 };
+    split.amount += amount;
+    splits.set(key, split);
+  };
+  if (Array.isArray(payment.allocations) && !payment.cancellationRefund) {
+    payment.allocations.forEach((allocation) => {
+      const invoice = invoiceMap.get(allocation.invoiceId);
+      const amount = Math.max(0, Math.min(Number(allocation.amountUsd || 0), Math.max(total - allocated, 0)));
+      if (!invoice || !amount) return;
+      allocated += amount;
+      add(invoice.invoiceType === "Sale" ? "Customer" : "Supplier", invoice.party || (invoice.invoiceType === "Sale" ? shipment.customer : shipment.line), amount);
+    });
+  } else if (payment.invoiceId && invoiceMap.has(payment.invoiceId) && !payment.cancellationRefund) {
+    const invoice = invoiceMap.get(payment.invoiceId);
+    add(invoice.invoiceType === "Sale" ? "Customer" : "Supplier", invoice.party || (invoice.invoiceType === "Sale" ? shipment.customer : shipment.line), total);
+    allocated = total;
+  }
+  if (Math.abs(total - allocated) > 0.001) {
+    const side = payment.purchaseType === "Customer Receipt" ? "Customer" : "Supplier";
+    add(side, payment.company || (side === "Customer" ? shipment.customer : shipment.line), total - allocated);
+  }
+  return [...splits.values()];
 }
 
 function getBaselineFinancialInvoices(shipment, exchangeRate) {
@@ -381,7 +423,7 @@ export function getShipmentFinancialLedger(shipment, exchangeRate) {
     rowsByPaymentType.set(type, [...(rowsByPaymentType.get(type) || []), invoice]);
   });
 
-  const rows = invoices.map((invoice) => {
+  const allRows = invoices.map((invoice) => {
     const paymentType = getInvoicePaymentType(invoice);
     const linked = payments.filter((payment) => payment.invoiceId === invoice.id);
     const allocated = payments
@@ -419,6 +461,33 @@ export function getShipmentFinancialLedger(shipment, exchangeRate) {
     };
   });
 
+  const cancelled = isShipmentCancelled(shipment);
+  const voidedRows = cancelled ? allRows.filter((row) => !isCancellationCharge(shipment, row)).map((row) => ({ ...row, status: "Voided", remainingUsd: 0 })) : [];
+  const rows = cancelled ? allRows.filter((row) => isCancellationCharge(shipment, row)) : allRows;
+  const cashSplits = payments.flatMap((payment) => getPaymentPartySplits(shipment, payment, invoices, exchangeRate));
+  const pooledPayments = cancelled || payments.some((payment) => payment.cancellationRefund);
+  if (pooledPayments) {
+    const pools = new Map();
+    const keyFor = (side, party) => side + ":" + financialPartyKey(party);
+    const rowKey = (row) => keyFor(row.invoiceType === "Sale" ? "Customer" : "Supplier", row.party || (row.invoiceType === "Sale" ? shipment.customer : shipment.line));
+    cashSplits.forEach((split) => {
+      const key = keyFor(split.side, split.party);
+      pools.set(key, (pools.get(key) || 0) + split.amount);
+    });
+    rows.filter((row) => row.totalUsd < 0).forEach((row) => {
+      const key = rowKey(row);
+      pools.set(key, (pools.get(key) || 0) - row.totalUsd);
+    });
+    // Existing advances cover retained charges for the same party, never another party.
+    [...rows].sort((a, b) => String(a.invoiceDate || "").localeCompare(String(b.invoiceDate || "")) || String(a.id).localeCompare(String(b.id))).forEach((row) => {
+      const key = rowKey(row);
+      row.paidUsd = Math.max(0, Math.min(Math.max(row.totalUsd, 0), pools.get(key) || 0));
+      row.remainingUsd = Math.max(row.totalUsd - row.paidUsd, 0);
+      row.status = row.remainingUsd <= 0.01 ? "Paid" : row.paidUsd > 0 ? "Partially Paid" : "Unpaid";
+      pools.set(key, (pools.get(key) || 0) - row.paidUsd);
+    });
+  }
+
   const appliedPaymentTotals = rows.reduce((map, row) => {
     row.payments.forEach((payment) => {
       const amountUsd = Number(payment.appliedAmountUsd ?? paymentAmountUsd(payment, shipment, exchangeRate));
@@ -426,7 +495,7 @@ export function getShipmentFinancialLedger(shipment, exchangeRate) {
     });
     return map;
   }, new Map());
-  const unallocatedPayments = payments
+  const unallocatedPayments = (pooledPayments ? [] : payments)
     .map((payment) => {
       const amountUsd = paymentAmountUsd(payment, shipment, exchangeRate);
       const allocatedUsd = appliedPaymentTotals.get(payment.id) || 0;
@@ -438,15 +507,12 @@ export function getShipmentFinancialLedger(shipment, exchangeRate) {
   const total = (items, field) => items.reduce((sum, row) => sum + row[field], 0);
   const salesTotal = total(saleRows, "totalUsd");
   const purchasesTotal = total(purchaseRows, "totalUsd");
-  const cashIn = payments
-    .filter((payment) => payment.purchaseType === "Customer Receipt")
-    .reduce((sum, payment) => sum + paymentAmountUsd(payment, shipment, exchangeRate), 0);
-  const cashOut = payments
-    .filter((payment) => payment.purchaseType !== "Customer Receipt")
-    .reduce((sum, payment) => sum + paymentAmountUsd(payment, shipment, exchangeRate), 0);
+  const cashIn = cashSplits.filter((split) => split.side === "Customer").reduce((sum, split) => sum + split.amount, 0);
+  const cashOut = cashSplits.filter((split) => split.side === "Supplier").reduce((sum, split) => sum + split.amount, 0);
 
   return {
     rows,
+    voidedRows,
     saleRows,
     purchaseRows,
     unallocatedPayments,
@@ -488,6 +554,7 @@ export function getPaymentStatusLabel(shipment, purchaseType, exchangeRate) {
 
 export function getShipmentPaymentStatus(shipment, exchangeRate) {
   const summary = getPaymentSummary(shipment, exchangeRate);
+  if (isShipmentCancelled(shipment) && summary.receivableRemaining <= 0.01 && summary.payableRemaining <= 0.01) return "Cancelled";
   if (summary.receivableDue > 0 && summary.receivableRemaining <= 0.01) return "Fully Paid";
   if (summary.receivablePaid > 0) return "Partially Paid";
   return shipment?.paymentStatus === "Partially Paid" ? "Partially Paid" : "Unpaid";
@@ -495,22 +562,24 @@ export function getShipmentPaymentStatus(shipment, exchangeRate) {
 
 export function getPaymentSummary(shipment, exchangeRate) {
   const ledger = getShipmentFinancialLedger(shipment, exchangeRate);
+  const pooled = isShipmentCancelled(shipment) || getPayments(shipment).some((payment) => payment.cancellationRefund);
   const payableDue = ledger.purchasesTotal;
-  const payablePaid = ledger.purchasesPaid;
+  const payablePaid = isShipmentCancelled(shipment) ? ledger.cashOut : ledger.purchasesPaid;
   const receivableDue = ledger.salesTotal;
-  const receivablePaid = ledger.salesPaid;
+  const receivablePaid = isShipmentCancelled(shipment) ? ledger.cashIn : ledger.salesPaid;
 
   return {
     payableDue,
     payablePaid,
-    payableRemaining: Math.max(payableDue - payablePaid, 0),
+    payableRemaining: pooled ? ledger.purchasesRemaining : Math.max(payableDue - payablePaid, 0),
     receivableDue,
     receivablePaid,
-    receivableRemaining: Math.max(receivableDue - receivablePaid, 0),
+    receivableRemaining: pooled ? ledger.salesRemaining : Math.max(receivableDue - receivablePaid, 0),
   };
 }
 
 export function getShipmentHealth(shipment, exchangeRate) {
+  if (isShipmentCancelled(shipment)) return { score: 0, status: "Cancelled", reasons: ["Cancelled"], missingDocuments: [], overdueTasks: [], dueSoonTasks: [] };
   const missingDocuments = getMissingDocumentTypes(shipment);
   const ledger = getShipmentFinancialLedger(shipment, exchangeRate);
   const tasks = getTasks(shipment);
@@ -559,6 +628,7 @@ export function getShipmentHealth(shipment, exchangeRate) {
 
 export function getShipmentCalendarEvents(shipments) {
   return (shipments || [])
+    .filter((shipment) => !isShipmentCancelled(shipment))
     .flatMap((shipment) => [
       shipment.cutOff && { id: `${shipment.id}-cutoff`, date: shipment.cutOff, type: "Cut-Off", shipment },
       shipment.etd && { id: `${shipment.id}-etd`, date: shipment.etd, type: "ETD", shipment },

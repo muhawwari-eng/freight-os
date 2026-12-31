@@ -98,9 +98,9 @@ export function ReportsScreen({ hideStatements = false, shipments, reportFromDat
           shipment,
           payment,
           date: payment.paidDate || getShipmentReportDate(shipment) || "Not set",
-          flow: isCustomerReceipt ? "In" : "Out",
+          flow: isCustomerReceipt !== Boolean(payment.cancellationRefund) ? "In" : "Out",
           party: payment.company || (isCustomerReceipt ? shipment.customer : shipment.line) || "Not set",
-          amountUsd,
+          amountUsd: payment.cancellationRefund ? Math.abs(amountUsd) : amountUsd,
         };
       }));
   }, [shipments, activeFxRate, reportFromDate, reportToDate]);

@@ -1,5 +1,8 @@
 import { t } from "./i18n/index.js";
 import { useTranslation } from "react-i18next";
+import { cancelShipment, reactivateShipment, recordCancellationRefund } from "./utils/cancellation";
+import { isShipmentCancelled } from "./utils/shipmentStatus";
+import { getReportExpenses } from "./utils/freight";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
@@ -555,7 +558,7 @@ export default function App({ authenticatedUser }) {
         (shipmentFilters.pol === "all" || s.pol === shipmentFilters.pol) &&
         (shipmentFilters.pod === "all" || s.pod === shipmentFilters.pod) &&
         (!shipmentFilters.entryMonth || getMonthKey(getShipmentReportDate(s)) === shipmentFilters.entryMonth) &&
-        (shipmentFilters.status === "all" || s.status === shipmentFilters.status) &&
+        (shipmentFilters.status === "all" || (shipmentFilters.status === "Cancelled" ? isShipmentCancelled(s) : s.status === shipmentFilters.status)) &&
         (shipmentFilters.cargoType === "all" || s.cargoType === shipmentFilters.cargoType) &&
         (shipmentFilters.paymentStatus === "all" || paymentStatus === shipmentFilters.paymentStatus);
 
@@ -567,14 +570,13 @@ export default function App({ authenticatedUser }) {
     return shipments.reduce(
       (acc, s) => {
         acc.shipments += 1;
-        acc.containers += getShipmentBillableQty(s);
+        if (!isShipmentCancelled(s)) acc.containers += getShipmentBillableQty(s);
         acc.revenue += calcSalesUsd(s, activeFxRate);
         acc.costs += calcTotalCostUsd(s, activeFxRate);
         acc.grossProfit += calcGrossProfit(s, activeFxRate);
         acc.netProfit += calcNetProfit(s, activeFxRate);
-        acc.expenses += calcExpensesUsd(s);
-        if (isFclShipment(s)) acc.fcl += Number(s.qty || 0);
-        else acc.lcl += 1;
+        acc.expenses += isShipmentCancelled(s) ? getShipmentFinancialLedger(s, activeFxRate).purchaseRows.filter((row) => row.category === "Expense").reduce((sum, row) => sum + row.totalUsd, 0) : calcExpensesUsd(s);
+        if (!isShipmentCancelled(s)) { if (isFclShipment(s)) acc.fcl += Number(s.qty || 0); else acc.lcl += 1; }
         if (getShipmentPaymentStatus(s, activeFxRate) === "Unpaid") acc.unpaid += 1;
         if ((s.status || "").toLowerCase().includes("arrived")) acc.arrived += 1;
         if ((s.status || "").toLowerCase().includes("sea") || (s.status || "").toLowerCase().includes("transit")) acc.atSea += 1;
@@ -615,7 +617,7 @@ export default function App({ authenticatedUser }) {
     return selectedShipments.reduce(
       (acc, shipment) => {
         const ledger = getShipmentFinancialLedger(shipment, activeFxRate);
-        acc.shipments += 1;
+        if (!isShipmentCancelled(shipment)) acc.shipments += 1;
         acc.sales += ledger.salesTotal;
         acc.purchases += ledger.purchasesTotal;
         acc.expectedProfit += ledger.expectedProfit;
@@ -649,6 +651,7 @@ export default function App({ authenticatedUser }) {
       const statusText = String(shipment.status || "").toLowerCase();
       const ledger = getShipmentFinancialLedger(shipment, activeFxRate);
 
+      if (isShipmentCancelled(shipment)) return;
       if (canSeeFinance) {
         ledger.rows
           .filter((row) => row.approvalStatus === "Pending")
@@ -789,6 +792,7 @@ export default function App({ authenticatedUser }) {
   const taskDashboard = useMemo(() => {
     const acc = { total: 0, pending: 0, done: 0, overdue: 0, dueSoon: 0 };
     shipments.forEach((shipment) => {
+      if (isShipmentCancelled(shipment)) return;
       getTasks(shipment).forEach((task) => {
         if (task.status === "Not Applicable") return;
         acc.total += 1;
@@ -806,6 +810,7 @@ export default function App({ authenticatedUser }) {
 
   const allTasks = useMemo(() => {
     return shipments
+      .filter((shipment) => !isShipmentCancelled(shipment))
       .flatMap((shipment) =>
         getTasks(shipment).map((task) => ({
           ...task,
@@ -841,7 +846,7 @@ export default function App({ authenticatedUser }) {
       const customer = shipment.customer || "Unknown Customer";
       topCustomersMap.set(customer, (topCustomersMap.get(customer) || 0) + calcSalesUsd(shipment, activeFxRate));
 
-      getExpenses(shipment).forEach((expense) => {
+      getReportExpenses(shipment, activeFxRate).forEach((expense) => {
         const company = expense.company || "Not set";
         expenseCompaniesMap.set(company, (expenseCompaniesMap.get(company) || 0) + Number(expense.amountUsd || 0));
       });
@@ -876,7 +881,7 @@ export default function App({ authenticatedUser }) {
         acc.revenue += calcSalesUsd(s, activeFxRate);
         acc.costs += calcTotalCostUsd(s, activeFxRate);
         acc.grossProfit += calcGrossProfit(s, activeFxRate);
-        acc.expenses += calcExpensesUsd(s);
+        acc.expenses += getReportExpenses(s, activeFxRate).reduce((sum, expense) => sum + Number(expense.amountUsd || 0), 0);
         acc.netProfit += calcNetProfit(s, activeFxRate);
         return acc;
       },
@@ -894,7 +899,7 @@ export default function App({ authenticatedUser }) {
       customerRow.netProfit += calcNetProfit(s, activeFxRate);
       customersMap.set(customerKey, customerRow);
 
-      getExpenses(s).forEach((expense) => {
+      getReportExpenses(s, activeFxRate).forEach((expense) => {
         const companyKey = expense.company || "Not set";
         const companyRow = expenseCompaniesMap.get(companyKey) || { company: companyKey, count: 0, amountUsd: 0 };
         companyRow.count += 1;
@@ -937,7 +942,7 @@ export default function App({ authenticatedUser }) {
       "Revenue USD": Number(calcSalesUsd(s, activeFxRate).toFixed(2)),
       "Costs USD": Number(calcTotalCostUsd(s, activeFxRate).toFixed(2)),
       "Gross Profit USD": Number(calcGrossProfit(s, activeFxRate).toFixed(2)),
-      "Expenses USD": Number(calcExpensesUsd(s).toFixed(2)),
+      "Expenses USD": Number(getReportExpenses(s, activeFxRate).reduce((sum, expense) => sum + Number(expense.amountUsd || 0), 0).toFixed(2)),
       "Net Profit USD": Number(calcNetProfit(s, activeFxRate).toFixed(2)),
       "Payables Paid USD": Number(getPaymentSummary(s, activeFxRate).payablePaid.toFixed(2)),
       "Payables Remaining USD": Number(getPaymentSummary(s, activeFxRate).payableRemaining.toFixed(2)),
@@ -1586,6 +1591,7 @@ export default function App({ authenticatedUser }) {
       eta: Number(appSettings.etaReminderDays ?? 1),
     };
     return shipments.flatMap((shipment) => {
+      if (isShipmentCancelled(shipment)) return [];
       const sent = shipment.emailReminderSent || {};
       const scheduleEvents = getReminderEventsForShipment(shipment)
         .filter((event) => toDateKey(event.eventDate) === toDateKey(addDays(new Date(), daysByEvent[event.key] ?? 1)))
@@ -2040,6 +2046,8 @@ export default function App({ authenticatedUser }) {
       payments: [],
       financialInvoices: [],
       financialInvoiceSequences: { sale: 0, purchase: 0 },
+      cancellation: null,
+      cancellationHistory: [],
       tasks: [],
       timeline: [],
       internalNotes: [],
@@ -2075,7 +2083,7 @@ export default function App({ authenticatedUser }) {
   function bulkUpdateShipments(ids, updates) {
     if (!canEditCore || !ids.length) return;
     setShipments((previous) => previous.map((shipment) => {
-      if (!ids.includes(shipment.id)) return shipment;
+      if (!ids.includes(shipment.id) || isShipmentCancelled(shipment) || isShipmentCancelled(updates)) return shipment;
       return normalizeShipment(withTimeline({
         ...shipment,
         ...updates,
@@ -2215,6 +2223,7 @@ export default function App({ authenticatedUser }) {
 function saveEditShipment(e) {
   e.preventDefault();
   if (!selectedShipment?.id) return;
+  if (isShipmentCancelled(selectedShipment) || isShipmentCancelled(editForm)) { alert(t("Use the cancellation controls to change this file's cancellation status.")); return; }
   if (editForm.status === "Completed" && getTasks(selectedShipment).some((task) => !operationDone(task))
     && !confirm(t("This shipment has incomplete operation tasks. Mark the shipment Completed anyway?"))) return;
   const draftShipment = { ...editForm };
@@ -2452,6 +2461,10 @@ function addShipmentFromForm(e) {
       alert(t("Only admin can manage invoices."));
       return;
     }
+    const current = shipments.find((item) => item.id === shipmentId);
+    if (isShipmentCancelled(current) && (editingInvoiceId
+      ? !getShipmentFinancialLedger(current, activeFxRate).rows.some((row) => row.id === editingInvoiceId)
+      : invoiceForm.category !== "Cancellation Fee")) { alert(t("Only cancellation charges can be added to a cancelled file.")); return false; }
 
     let updatedSelected = null;
     setShipments((previous) => previous.map((shipment) => {
@@ -2513,6 +2526,8 @@ function addShipmentFromForm(e) {
       alert(t("Only admin can delete invoices."));
       return;
     }
+    const file = shipments.find((item) => item.id === shipmentId);
+    if (isShipmentCancelled(file) && !getShipmentFinancialLedger(file, activeFxRate).rows.some((row) => row.id === invoiceId)) return;
     if (!confirm(t("Delete this invoice? Linked payment records will remain as unallocated payments."))) return;
     let updatedSelected = null;
     setShipments((previous) => previous.map((shipment) => {
@@ -2541,6 +2556,8 @@ function addShipmentFromForm(e) {
 
   function approveFinancialInvoice(shipmentId, invoiceId) {
     if (!canManagePayments) return;
+    const file = shipments.find((item) => item.id === shipmentId);
+    if (file?.financialClosed || isShipmentCancelled(file) && !getShipmentFinancialLedger(file, activeFxRate).rows.some((row) => row.id === invoiceId)) return;
     let updatedSelected = null;
     setShipments((previous) => previous.map((shipment) => {
       if (shipment.id !== shipmentId) return shipment;
@@ -2555,6 +2572,27 @@ function addShipmentFromForm(e) {
       return updated;
     }));
     if (updatedSelected) setSelectedShipment(updatedSelected);
+  }
+
+  function changeCancellation(shipmentId, transform, title) {
+    if (!canManagePayments || presentation) throw new Error("Only admin can cancel or reactivate shipments.");
+    const shipment = shipments.find((item) => item.id === shipmentId);
+    if (!shipment) throw new Error("Shipment not found.");
+    const updated = normalizeShipment(withTimeline(transform(shipment), createTimelineEvent("Cancellation", title, shipment.bookingNo || shipment.id)));
+    setShipments((previous) => previous.map((item) => item.id === shipmentId ? updated : item));
+    if (selectedShipment?.id === shipmentId) setSelectedShipment(updated);
+    setIsEditing(false);
+    return true;
+  }
+
+  function cancelBooking(shipmentId, draft) {
+    return changeCancellation(shipmentId, (shipment) => cancelShipment(shipment, draft, user.email, activeFxRate), "Booking cancelled");
+  }
+  function reactivateBooking(shipmentId, reason) {
+    return changeCancellation(shipmentId, (shipment) => reactivateShipment(shipment, reason, user.email), "Booking reactivated");
+  }
+  function refundCancelledBooking(shipmentId, draft) {
+    return changeCancellation(shipmentId, (shipment) => recordCancellationRefund(shipment, draft, user.email, activeFxRate), "Cancellation refund recorded");
   }
 
   function toggleFinancialClosed(shipmentId, reason = "") {
@@ -2622,6 +2660,7 @@ function addShipmentFromForm(e) {
   function cancelSupplierSettlement(settlementId) {
     if (!canManagePayments) return;
     const affected = shipments.filter((shipment) => getPayments(shipment).some((payment) => payment.settlementId === settlementId));
+    if (affected.some(isShipmentCancelled)) { alert(t("Cancelled-file payments must be settled using refunds.")); return; }
     if (affected.some((shipment) => shipment.financialClosed)) { alert(t("Reopen all affected financial files before cancelling this settlement.")); return; }
     if (!confirm(t("Cancel this entire account payment and reopen its invoice balances?"))) return;
     const update = (shipment) => {
@@ -2634,8 +2673,9 @@ function addShipmentFromForm(e) {
 
   function updateFinancialPayment(shipmentId, paymentId, form) {
     const shipment = shipments.find((item) => item.id === shipmentId);
-    if (!canManagePayments || !shipment || shipment.financialClosed) return false;
+    if (!canManagePayments || !shipment || shipment.financialClosed || isShipmentCancelled(shipment)) return false;
     const original = getPayments(shipment).find((item) => item.id === paymentId);
+    if (original?.cancellationRefund) return false;
     if (original?.settlementId) { alert(t("Cancel this account payment from Customer Account Collection or Supplier Account Settlement, then record its corrected replacement.")); return false; }
     const amount = Number(form.amount);
     const fxRate = Number(form.fxRate);
@@ -2660,6 +2700,8 @@ function addShipmentFromForm(e) {
       alert(t("Only admin can add payments."));
       return;
     }
+    const file = shipments.find((item) => item.id === shipmentId);
+    if (isShipmentCancelled(file) && !getShipmentFinancialLedger(file, activeFxRate).rows.some((row) => row.id === invoice.id)) return false;
 
     const newPayment = {
       id: `PAY-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -2745,6 +2787,7 @@ function addShipmentFromForm(e) {
   }
 
   function assignInvoicePayment(shipmentId, paymentId, invoiceId) {
+    if (isShipmentCancelled(shipments.find((item) => item.id === shipmentId))) return;
     if (!canManagePayments) {
       alert(t("Only admin can allocate payments."));
       return;
@@ -2770,8 +2813,9 @@ function addShipmentFromForm(e) {
 
   function mutateOperation(shipmentId, transform, title) {
     if (!canEditOperation || presentation) return false;
+    if (isShipmentCancelled(shipments.find((item) => item.id === shipmentId))) return false;
     const apply = (shipment) => {
-      if (shipment.id !== shipmentId) return shipment;
+      if (shipment.id !== shipmentId || isShipmentCancelled(shipment)) return shipment;
       return normalizeShipment(withTimeline(transform(shipment), createTimelineEvent("Operation", title, shipment.bookingNo || shipment.id)));
     };
     setShipments((previous) => previous.map(apply));
@@ -2841,6 +2885,7 @@ function addShipmentFromForm(e) {
 
   function addTaskToShipment(e) {
     e.preventDefault();
+    if (isShipmentCancelled(shipments.find((item) => item.id === taskForm.shipmentId))) { alert(t("Reactivate this file before changing its tasks.")); return; }
     if (!canEditOperation) {
       alert(t("You do not have permission to add tasks."));
       return;
@@ -2879,6 +2924,7 @@ function addShipmentFromForm(e) {
   }
 
   function createAutoTasksForShipment(shipment) {
+    if (isShipmentCancelled(shipment)) return;
     if (!canEditOperation) {
       alert(t("You do not have permission to create tasks."));
       return;
@@ -2951,6 +2997,7 @@ function addShipmentFromForm(e) {
   }
 
   function toggleTaskStatus(shipmentId, taskId) {
+    if (isShipmentCancelled(shipments.find((item) => item.id === shipmentId))) return;
     if (!canEditOperation) {
       alert(t("You do not have permission to update tasks."));
       return;
@@ -2977,6 +3024,7 @@ function addShipmentFromForm(e) {
   }
 
   function deleteTask(shipmentId, taskId) {
+    if (isShipmentCancelled(shipments.find((item) => item.id === shipmentId))) return;
     if (role !== "admin") {
       alert(t("Only admin can delete tasks."));
       return;
@@ -2999,6 +3047,8 @@ function addShipmentFromForm(e) {
   }
 
   function deletePayment(shipmentId, paymentId) {
+    const file = shipments.find((item) => item.id === shipmentId);
+    if (isShipmentCancelled(file) || getPayments(file || {}).some((payment) => payment.id === paymentId && payment.cancellationRefund)) return;
     if (getPayments(shipments.find((item) => item.id === shipmentId) || {}).some((payment) => payment.id === paymentId && payment.settlementId)) {
       alert(t("Cancel this entire payment from Customer Account Collection or Supplier Account Settlement."));
       return;
@@ -3030,6 +3080,8 @@ function addShipmentFromForm(e) {
   }
 
   function deleteShipment(id) {
+    const file = shipments.find((item) => item.id === id);
+    if (isShipmentCancelled(file) || file?.cancellationHistory?.length) { alert(t("Cancelled files and their history cannot be deleted.")); return; }
     if (!confirm(t("Delete this shipment?"))) return;
     setShipments((prev) => prev.filter((s) => s.id !== id));
     if (selectedShipment?.id === id) {
@@ -3257,7 +3309,7 @@ function importLocalBackup(event) {
 
         {tab === "dashboard" && <DashboardScreen totals={totals} taskDashboard={taskDashboard} canSeeFinance={canSeeFinance} notifications={notifications} clearNotifications={clearNotifications} markNotificationRead={markNotificationRead} actionCenter={actionCenter} financialDashboard={financialDashboard} cashPosition={cashPosition} monthlyFinancialDashboard={monthlyFinancialDashboard} financialMonth={financialMonth} setFinancialMonth={setFinancialMonth} dashboardCharts={dashboardCharts} shipments={shipments} activeFxRate={activeFxRate} openShipmentDetails={openShipmentDetails} />}
 
-        {tab === "details" && selectedShipment && <ShipmentDetailsScreen operationProps={{ onCheckReminders: checkOperationReminders, onReadAlert: readOperationAlert, canEdit: canEditOperation, onTaskSave: saveOperationTask, onGenerate: generateShipmentOperation, onShipmentSave: saveShipmentOperation, onMove: moveOperationTask, onOpenShipment: openShipmentDetails }} selectedShipment={selectedShipment} activeFxRate={activeFxRate} canSeeFinance={canSeeFinance} canEditOperation={canEditOperation} startEditShipment={startEditShipment} setTab={setTab} isEditing={isEditing} saveEditShipment={saveEditShipment} editForm={editForm} customers={customers} updateEdit={updateEdit} canEditCore={canEditCore} suppliers={suppliers} ports={ports} setIsEditing={setIsEditing} createAutoTasksForShipment={createAutoTasksForShipment} toggleTaskStatus={toggleTaskStatus} role={role} deleteTask={deleteTask} saveShipmentDocument={saveShipmentDocument} deleteShipmentDocument={deleteShipmentDocument} toggleShipmentDocumentCustomerDownload={toggleShipmentDocumentCustomerDownload} shareShipmentWithCustomer={shareShipmentWithCustomer} disableShipmentShareLink={disableShipmentShareLink} duplicateShipment={duplicateShipment} addInternalNoteToShipment={addInternalNoteToShipment} />}
+        {tab === "details" && selectedShipment && <ShipmentDetailsScreen cancellationProps={{ onCancelShipment: cancelBooking, onReactivateShipment: reactivateBooking, onRefund: refundCancelledBooking }} operationProps={{ onCheckReminders: checkOperationReminders, onReadAlert: readOperationAlert, canEdit: canEditOperation, onTaskSave: saveOperationTask, onGenerate: generateShipmentOperation, onShipmentSave: saveShipmentOperation, onMove: moveOperationTask, onOpenShipment: openShipmentDetails }} selectedShipment={selectedShipment} activeFxRate={activeFxRate} canSeeFinance={canSeeFinance} canEditOperation={canEditOperation} startEditShipment={startEditShipment} setTab={setTab} isEditing={isEditing} saveEditShipment={saveEditShipment} editForm={editForm} customers={customers} updateEdit={updateEdit} canEditCore={canEditCore} suppliers={suppliers} ports={ports} setIsEditing={setIsEditing} createAutoTasksForShipment={createAutoTasksForShipment} toggleTaskStatus={toggleTaskStatus} role={role} deleteTask={deleteTask} saveShipmentDocument={saveShipmentDocument} deleteShipmentDocument={deleteShipmentDocument} toggleShipmentDocumentCustomerDownload={toggleShipmentDocumentCustomerDownload} shareShipmentWithCustomer={shareShipmentWithCustomer} disableShipmentShareLink={disableShipmentShareLink} duplicateShipment={duplicateShipment} addInternalNoteToShipment={addInternalNoteToShipment} />}
 
 {tab === "shipments" && <ShipmentsScreen key={user.id} userId={user.id} resetShipmentFilters={resetShipmentFilters} query={query} setQuery={setQuery} shipmentFilters={shipmentFilters} customers={customers} updateShipmentFilter={updateShipmentFilter} suppliers={suppliers} setLineFilter={setLineFilter} ports={ports} canSeeFinance={canSeeFinance} role={role} filtered={filtered} openShipmentDetails={openShipmentDetails} activeFxRate={activeFxRate} deleteShipment={deleteShipment} bulkUpdateShipments={bulkUpdateShipments} />}
 
@@ -3271,7 +3323,7 @@ function importLocalBackup(event) {
 
         {tab === "receivables" && canSeeFinance && <ReceivablesScreen canManagePayments={canManagePayments} addReceivableToShipment={addReceivableToShipment} receivableForm={receivableForm} updateReceivable={updateReceivable} shipments={shipments} activeFxRate={activeFxRate} deletePayment={deletePayment} openShipmentDetails={openShipmentDetails} />}
 
-        {tab === "financialManagement" && canSeeFinance && <FinancialManagementScreen saveSupplierSettlement={saveSupplierSettlement} cancelSupplierSettlement={cancelSupplierSettlement} updateFinancialPayment={updateFinancialPayment} deletePayment={deletePayment} shipments={shipments} customers={customers} suppliers={suppliers} activeFxRate={activeFxRate} canManagePayments={canManagePayments} saveFinancialInvoice={saveFinancialInvoice} deleteFinancialInvoice={deleteFinancialInvoice} approveFinancialInvoice={approveFinancialInvoice} toggleFinancialClosed={toggleFinancialClosed} addInvoicePayment={addInvoicePayment} addAllocatedInvoicePayment={addAllocatedInvoicePayment} assignInvoicePayment={assignInvoicePayment} />}
+        {tab === "financialManagement" && canSeeFinance && <FinancialManagementScreen onCancelShipment={cancelBooking} onReactivateShipment={reactivateBooking} onRefund={refundCancelledBooking} saveSupplierSettlement={saveSupplierSettlement} cancelSupplierSettlement={cancelSupplierSettlement} updateFinancialPayment={updateFinancialPayment} deletePayment={deletePayment} shipments={shipments} customers={customers} suppliers={suppliers} activeFxRate={activeFxRate} canManagePayments={canManagePayments} saveFinancialInvoice={saveFinancialInvoice} deleteFinancialInvoice={deleteFinancialInvoice} approveFinancialInvoice={approveFinancialInvoice} toggleFinancialClosed={toggleFinancialClosed} addInvoicePayment={addInvoicePayment} addAllocatedInvoicePayment={addAllocatedInvoicePayment} assignInvoicePayment={assignInvoicePayment} />}
 
         {tab === "tasks" && <TasksScreen canEditOperation={canEditOperation} checkAndSendReminders={checkAndSendReminders} reminderRunning={reminderRunning} taskFilter={taskFilter} setTaskFilter={setTaskFilter} taskDashboard={taskDashboard} addTaskToShipment={addTaskToShipment} taskForm={taskForm} updateTask={updateTask} shipments={shipments} selectedTaskShipment={selectedTaskShipment} notifications={notifications} clearNotifications={clearNotifications} allTasks={allTasks} toggleTaskStatus={toggleTaskStatus} role={role} deleteTask={deleteTask} />}
         {tab === "operationCenter" && <OperationCenter onCheckReminders={checkOperationReminders} onReadAlert={readOperationAlert} shipments={shipments} canEdit={canEditOperation} onTaskSave={saveOperationTask} onGenerate={generateShipmentOperation} onShipmentSave={saveShipmentOperation} onMove={moveOperationTask} onOpenShipment={openShipmentDetails} />}

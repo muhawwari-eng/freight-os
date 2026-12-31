@@ -1,7 +1,7 @@
 import { t } from "../i18n/index.js";
 import { useState } from "react";
 import { FormField } from "../components/freightComponents";
-import { getExpenses, getShipmentFinancialLedger, getTransports, money } from "../utils/freight";
+import { getReportExpenses, getShipmentFinancialLedger, getTransports, money } from "../utils/freight";
 
 const companyTabs = [
   { key: "Shipping Line", label: "Shipping Lines", types: ["Shipping Line"] },
@@ -21,7 +21,7 @@ export function SuppliersScreen({ canEditCore, addSupplier, supplierForm, update
     const name = supplier.name || "";
     const normalizedName = name.trim().toLowerCase();
     const carrierShipments = shipments.filter((shipment) => String(shipment.line || "").trim().toLowerCase() === normalizedName);
-    const expenseRows = shipments.flatMap((shipment) => getExpenses(shipment)
+    const expenseRows = shipments.flatMap((shipment) => getReportExpenses(shipment, activeFxRate)
       .filter((expense) => String(expense.company || "").trim().toLowerCase() === normalizedName)
       .map((expense) => ({ shipment, expense })));
     const transportRows = shipments.flatMap((shipment) => getTransports(shipment)

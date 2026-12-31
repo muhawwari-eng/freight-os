@@ -3,15 +3,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSmallScreen } from "../utils/responsive";
 import { SupplierSettlement } from "./SupplierSettlement";
 import { FormField } from "../components/freightComponents";
+import { ShipmentCancellation } from "../components/ShipmentCancellation";
+import { isShipmentCancelled } from "../utils/shipmentStatus";
 import { emptyFinancialInvoiceForm, emptyFinancialPaymentForm, getLocalTodayDateKey } from "../data/defaults";
 import { generateInvoicePdf, generateProfitReportPdf, generateReceiptPdf } from "../services/pdf";
-import { getNextFinancialInvoiceNumber, isAirShipment, getPayments, getShipmentFinancialLedger, getShipmentPaymentStatus, paymentAmountUsd } from "../utils/freight";
+import { getNextFinancialInvoiceNumber, isAirShipment, getPayments, getPaymentPartySplits, getShipmentFinancialLedger, getShipmentPaymentStatus, paymentAmountUsd } from "../utils/freight";
 
 const money = (value, currency = "USD") => new Intl.NumberFormat("en-US", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value) || 0);
 
 const expenseCategories = ["Demurage", "Bill of Lading", "Storage", "Port Charges", "Lashing"];
-const saleCategories = ["Freight Sale", ...expenseCategories, "Other Income"];
-const purchaseCategories = ["Ocean Freight", "Air Freight", "Land Freight", "Local Transport", "Expense", ...expenseCategories, "Other"];
+const saleCategories = ["Freight Sale", ...expenseCategories, "Cancellation Fee", "Other Income"];
+const purchaseCategories = ["Ocean Freight", "Air Freight", "Land Freight", "Local Transport", "Expense", ...expenseCategories, "Cancellation Fee", "Other"];
 
 function FinanceDrawer({ title, children, onClose }) {
   const ref = useRef(null);
@@ -39,9 +41,10 @@ function PaymentRecords({ shipment, activeFxRate, canManagePayments, onSave, onD
           <td data-label={t("Date")} data-field="date">{payment.paidDate}</td><td data-label={t("Party")} data-field="party">{payment.company}</td><td data-label={t("Type")} data-field="type">{t(payment.purchaseType)}</td>
           <td data-label={t("Amount")} data-field="amount">{money(payment.amount, payment.currency || "USD")}</td><td data-label={t("USD")} data-field="usd">{money(paymentAmountUsd(payment, shipment, activeFxRate))}</td>
           <td data-label={t("Action")} data-field="action"><div className="actions">
-            {canManagePayments && <><button type="button" className="ghostBtn" disabled={shipment.financialClosed} onClick={() => setDraft({ ...payment, fxRate: payment.fxRate || activeFxRate })}>{t("Edit")}</button>
-              <button type="button" className="dangerBtn" disabled={shipment.financialClosed} onClick={() => onDelete(shipment.id, payment.id)}>{t("Delete")}</button></>}
-            {payment.purchaseType === "Customer Receipt" && <button type="button" className="ghostBtn" onClick={() => generateReceiptPdf(shipment, payment, activeFxRate)}>{t("Receipt")}</button>}
+            {payment.cancellationRefund && <span className="badge">{t("Refund")}</span>}
+            {canManagePayments && <><button type="button" className="ghostBtn" disabled={shipment.financialClosed || isShipmentCancelled(shipment) || payment.cancellationRefund} onClick={() => setDraft({ ...payment, fxRate: payment.fxRate || activeFxRate })}>{t("Edit")}</button>
+              <button type="button" className="dangerBtn" disabled={shipment.financialClosed || isShipmentCancelled(shipment) || payment.cancellationRefund} onClick={() => onDelete(shipment.id, payment.id)}>{t("Delete")}</button></>}
+            {payment.purchaseType === "Customer Receipt" && !payment.cancellationRefund && <button type="button" className="ghostBtn" onClick={() => generateReceiptPdf(shipment, payment, activeFxRate)}>{t("Receipt")}</button>}
           </div></td>
         </tr>)}
         {!payments.length && <tr><td colSpan="6">{t("No payments recorded.")}</td></tr>}</tbody>
@@ -80,7 +83,7 @@ function shipmentMonth(shipment) {
 }
 
 function InvoiceTable({ title, rows, canManagePayments, onEdit, onDelete, onApprove, onReceipt, onPay, locked }) {
-  const hasActions = canManagePayments || Boolean(onReceipt);
+  const hasActions = canManagePayments || Boolean(onReceipt) || rows.some((row) => row.attachmentDataUrl);
 
   return (
     <div className="financeLedger">
@@ -127,7 +130,7 @@ function InvoiceTable({ title, rows, canManagePayments, onEdit, onDelete, onAppr
                     <div className="actions">
                       {canManagePayments && <><button className="ghostBtn" type="button" disabled={locked} onClick={() => onEdit(row)}>{t("Edit")}</button><button className="ghostBtn" type="button" disabled={locked || row.remainingUsd <= 0.01} onClick={() => onPay(row)}>{row.invoiceType === "Sale" ? t("Collect") : t("Pay")}</button></>}
                       {row.attachmentDataUrl && <a className="ghostBtn" href={row.attachmentDataUrl} download={row.attachmentName || "invoice-attachment"} onClick={(event) => event.stopPropagation()}>{t("File")}</a>}
-                      {row.invoiceType === "Sale" && row.payments.map((payment) => (
+                      {onReceipt && row.invoiceType === "Sale" && row.payments.filter((payment) => !payment.cancellationRefund).map((payment) => (
                         <button className="ghostBtn" type="button" key={payment.id} onClick={() => onReceipt?.(payment)}>{t("Receipt")}</button>
                       ))}
                       {canManagePayments && row.approvalStatus === "Pending" && <button className="saveBtn" type="button" disabled={locked} onClick={() => onApprove(row.id)}>{t("Approve")}</button>}
@@ -149,7 +152,7 @@ function InvoiceTable({ title, rows, canManagePayments, onEdit, onDelete, onAppr
   );
 }
 
-export function FinancialManagementScreen({ hideSales = false, saveSupplierSettlement, cancelSupplierSettlement, updateFinancialPayment, deletePayment, shipments, customers, suppliers, activeFxRate, canManagePayments, saveFinancialInvoice, deleteFinancialInvoice, approveFinancialInvoice, toggleFinancialClosed, addInvoicePayment, addAllocatedInvoicePayment, assignInvoicePayment }) {
+export function FinancialManagementScreen({ onCancelShipment, onReactivateShipment, onRefund, hideSales = false, saveSupplierSettlement, cancelSupplierSettlement, updateFinancialPayment, deletePayment, shipments, customers, suppliers, activeFxRate, canManagePayments, saveFinancialInvoice, deleteFinancialInvoice, approveFinancialInvoice, toggleFinancialClosed, addInvoicePayment, addAllocatedInvoicePayment, assignInvoicePayment }) {
   const smallScreen = useSmallScreen();
   const filePicker = useRef(null);
   const [selectedShipmentId, setSelectedShipmentId] = useState("");
@@ -200,6 +203,7 @@ export function FinancialManagementScreen({ hideSales = false, saveSupplierSettl
   const shipment = shipments.find((item) => item.id === shipmentId);
   const ledger = shipment ? ledgers.get(shipment.id) : null;
   const isClosed = Boolean(shipment?.financialClosed);
+  const cancelled = isShipmentCancelled(shipment);
   const invoiceNumber = editingInvoiceId
     ? invoiceForm.invoiceNo
     : shipment ? getNextFinancialInvoiceNumber(shipment, invoiceForm.invoiceType) : "";
@@ -223,7 +227,7 @@ export function FinancialManagementScreen({ hideSales = false, saveSupplierSettl
       return {
         ...previous,
         invoiceType: value,
-        category: value === "Sale" ? "Freight Sale" : isAirShipment(shipment) ? "Air Freight" : ["Road", "RoadFull"].includes(shipment?.cargoType) ? "Land Freight" : "Ocean Freight",
+        category: cancelled ? "Cancellation Fee" : value === "Sale" ? "Freight Sale" : isAirShipment(shipment) ? "Air Freight" : ["Road", "RoadFull"].includes(shipment?.cargoType) ? "Land Freight" : "Ocean Freight",
         party: value === "Sale" ? shipment?.customer || "" : "",
       };
     });
@@ -300,7 +304,7 @@ export function FinancialManagementScreen({ hideSales = false, saveSupplierSettl
       alert(t("Please enter party and amount."));
       return;
     }
-    saveFinancialInvoice(shipment.id, invoiceForm, editingInvoiceId, calculatedInvoiceId);
+    if (saveFinancialInvoice(shipment.id, invoiceForm, editingInvoiceId, calculatedInvoiceId) === false) return;
     setEditingInvoiceId(null);
     setReplacingCalculatedInvoice(false);
     setCalculatedInvoiceId(null);
@@ -370,7 +374,7 @@ export function FinancialManagementScreen({ hideSales = false, saveSupplierSettl
   function startInvoice(type) {
     attachmentReader.current?.abort();
     cancelInvoiceEdit();
-    setInvoiceForm({ ...newInvoiceForm(activeFxRate), invoiceType: type, category: type === "Sale" ? "Freight Sale" : isAirShipment(shipment) ? "Air Freight" : ["Road", "RoadFull"].includes(shipment?.cargoType) ? "Land Freight" : "Ocean Freight", party: type === "Sale" ? shipment?.customer || "" : "" });
+    setInvoiceForm({ ...newInvoiceForm(activeFxRate), invoiceType: type, category: cancelled ? "Cancellation Fee" : type === "Sale" ? "Freight Sale" : isAirShipment(shipment) ? "Air Freight" : ["Road", "RoadFull"].includes(shipment?.cargoType) ? "Land Freight" : "Ocean Freight", party: type === "Sale" ? shipment?.customer || "" : "" });
     setDrawer("invoice");
   }
 
@@ -400,7 +404,7 @@ export function FinancialManagementScreen({ hideSales = false, saveSupplierSettl
         {shipment && !hideSales && (
           <details className="financeExportDisclosure" open={!smallScreen || undefined}><summary>{t("File Exports")}</summary><div className="actions">
             <button className="ghostBtn" type="button" onClick={() => generateProfitReportPdf(shipment, activeFxRate)}>{t("Profit Report PDF")}</button>
-            <button className="saveBtn" type="button" onClick={() => generateInvoicePdf(shipment, activeFxRate)}>{t("Customer Invoice PDF")}</button>
+            <button className="saveBtn" type="button" disabled={cancelled} onClick={() => generateInvoicePdf(shipment, activeFxRate)}>{t("Customer Invoice PDF")}</button>
           </div></details>
         )}
       </div>
@@ -474,6 +478,9 @@ export function FinancialManagementScreen({ hideSales = false, saveSupplierSettl
             {!hideSales && <><div className="financeMetric"><small>{t("Customer Receivable")}</small><b>{money(ledger.salesRemaining)}</b></div><div className="financeMetric"><small>{t("Supplier Payable")}</small><b>{money(ledger.purchasesRemaining)}</b></div></>}
           </div>
 
+          {(cancelled || onCancelShipment) && <ShipmentCancellation key={shipment.id} shipment={shipment} rate={activeFxRate} hideSales={hideSales} canManage={canManagePayments && Boolean(onCancelShipment)} onCancelShipment={onCancelShipment} onReactivateShipment={onReactivateShipment} onRefund={onRefund} />}
+          {cancelled && ledger.voidedRows.some((row) => !hideSales || row.invoiceType === "Purchase") && <details className="voidedInvoices"><summary>{t("Voided Invoices")} ({ledger.voidedRows.filter((row) => !hideSales || row.invoiceType === "Purchase").length})</summary><InvoiceTable title={t("Voided Invoices")} rows={ledger.voidedRows.filter((row) => !hideSales || row.invoiceType === "Purchase")} canManagePayments={false} locked /></details>}
+
           {canManagePayments && drawer === "close" && <FinanceDrawer title={isClosed ? t("Reopen Financial File") : t("Close Financial File")} onClose={() => setDrawer("")}>
               <div className="financeForm">
                 <h3>{isClosed ? t("Reopen Financial File") : t("Close Financial File")}</h3>
@@ -502,9 +509,9 @@ export function FinancialManagementScreen({ hideSales = false, saveSupplierSettl
             <h3>{t("Supplier Payments")}</h3>
             <div className="tableWrap"><table>
               <thead><tr><th>{t("Invoice")}</th><th>{t("Party")}</th><th>{t("Date")}</th><th>{t("Applied USD")}</th></tr></thead>
-              <tbody>{ledger.purchaseRows.flatMap((invoice) => invoice.payments.map((payment) => <tr key={invoice.id + "-" + payment.id}>
-                <td>{invoice.invoiceNo}</td><td>{invoice.party}</td><td>{payment.paidDate}</td>
-                <td>{money(payment.appliedAmountUsd ?? paymentAmountUsd(payment, shipment, activeFxRate))}</td>
+              <tbody>{getPayments(shipment).flatMap((payment) => getPaymentPartySplits(shipment, payment, [...ledger.rows, ...ledger.voidedRows], activeFxRate).filter((split) => split.side === "Supplier").map((split) => <tr key={payment.id + "-" + split.party}>
+                <td>{payment.cancellationRefund ? t("Refund") : payment.settlementId || payment.id}</td><td>{split.party}</td><td>{payment.paidDate}</td>
+                <td>{money(split.amount)}</td>
               </tr>))}</tbody>
             </table></div>
           </div>}
@@ -548,9 +555,9 @@ export function FinancialManagementScreen({ hideSales = false, saveSupplierSettl
                   <FormField label={t("Category")}>
                     <select value={invoiceForm.category} onChange={(event) => updateInvoice("category", event.target.value)} disabled={Boolean(editingInvoiceId) || replacingCalculatedInvoice || isClosed}>
                       {invoiceForm.invoiceType === "Sale" ? (
-                        saleCategories.map((category) => <option key={category} value={category}>{t(category)}</option>)
+                        saleCategories.filter((category) => !cancelled || category === "Cancellation Fee" || editingInvoiceId && category === invoiceForm.category).map((category) => <option key={category} value={category}>{t(category)}</option>)
                       ) : (
-                        purchaseCategories.map((category) => <option key={category} value={category}>{t(category)}</option>)
+                        purchaseCategories.filter((category) => !cancelled || category === "Cancellation Fee" || editingInvoiceId && category === invoiceForm.category).map((category) => <option key={category} value={category}>{t(category)}</option>)
                       )}
                     </select>
                   </FormField>

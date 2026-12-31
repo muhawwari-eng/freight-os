@@ -17,9 +17,11 @@ import { ApiScreen } from "./screens/ApiScreen";
 import { ExchangeScreen } from "./screens/ExchangeScreen";
 import { FinancePreview } from "./financePreview";
 import { ReportsPreview } from "./reportsPreview";
-import { Preview as OperationPreview } from "./operationPreview";
+import { OperationCenter } from "./screens/OperationCenter";
+import { cancelShipment, reactivateShipment, recordCancellationRefund } from "./utils/cancellation";
+import { isShipmentCancelled } from "./utils/shipmentStatus";
 import { emptyBookingForm, getLocalTodayDateKey } from "./data/defaults";
-import { calcSalesUsd, calcTotalCostUsd, getShipmentPaymentStatus } from "./utils/freight";
+import { calcSalesUsd, calcTotalCostUsd, getShipmentPaymentStatus, getTaskStatus } from "./utils/freight";
 import "./styles/fsc-workspace.css";
 
 const today = getLocalTodayDateKey();
@@ -29,8 +31,11 @@ const initialFiles = ["FCL", "Air", "RoadFull", "LCL", "FCL", "Road"].map((cargo
   pol: "Istanbul", pod: ["Jeddah", "Dubai", "Bucharest"][index % 3], entryDate: today, eta: today, qty: 2, containerType: "40HC", fx: 40,
   financialInvoices: [
     { id: "sale-" + index, invoiceNo: "SI-" + (103 - index), invoiceType: "Sale", party: ["Demo Trading", "Demo Industries", "Demo Export"][index % 3], category: "Freight Sale", amount: 2500 + index * 250, currency: "USD", invoiceDate: today },
-    { id: "purchase-" + index, invoiceNo: "PI-" + (103 - index), invoiceType: "Purchase", party: "Demo Carrier", category: "Freight", amount: 1500 + index * 150, currency: "USD", invoiceDate: today },
-  ], payments: [], tasks: [], documents: [], timeline: [],
+    { id: "purchase-" + index, invoiceNo: "PI-" + (103 - index), invoiceType: "Purchase", party: ["Demo Sea Carrier", "Demo Airline", "Demo Road Carrier"][index % 3], category: cargoType === "Air" ? "Air Freight" : cargoType.startsWith("Road") ? "Land Freight" : "Ocean Freight", amount: 1500 + index * 150, currency: "USD", invoiceDate: today },
+  ], payments: index === 0 ? [
+    { id: "demo-receipt", invoiceId: "sale-0", purchaseType: "Customer Receipt", company: "Demo Trading", amount: 500, currency: "USD", paidDate: today },
+    { id: "demo-carrier-payment", invoiceId: "purchase-0", purchaseType: "Ocean Freight", company: "Demo Sea Carrier", amount: 300, currency: "USD", paidDate: today },
+  ] : [], tasks: [{ id: "task-" + index, title: "Loading Confirmation", status: "Pending", priority: "High", dueDate: today }], documents: [], timeline: [],
 }));
 const initialFilters = { customer: "all", line: "all", pol: "all", pod: "all", status: "all", cargoType: "all", paymentStatus: "all", entryMonth: "" };
 const companies = [{ id: "s", name: "Demo Sea Carrier", type: "Shipping Line" }, { id: "a", name: "Demo Airline", type: "Airline" }, { id: "r", name: "Demo Road Carrier", type: "Road Transport" }];
@@ -56,12 +61,25 @@ export function WorkspacePreview({ user, onSignOut }) {
   const revenue = files.reduce((sum, shipment) => sum + calcSalesUsd(shipment, 40), 0);
   const costs = files.reduce((sum, shipment) => sum + calcTotalCostUsd(shipment, 40), 0);
   const totals = { shipments: files.length, fcl: 4, lcl: 3, revenue, costs, netProfit: revenue - costs, unpaid: files.length, atSea: 1, arrived: 1 };
-  const taskDashboard = { total: 8, pending: 6, dueSoon: 2, overdue: 1, done: 2 };
+  const taskDashboard = files.filter((shipment) => !isShipmentCancelled(shipment)).flatMap((shipment) => shipment.tasks || []).reduce((summary, task) => {
+    const status = getTaskStatus(task);
+    if (status === "Not Applicable") return summary;
+    summary.total++;
+    if (status === "Done") summary.done++;
+    else { summary.pending++; if (status === "Due Soon") summary.dueSoon++; if (status === "Overdue") summary.overdue++; }
+    return summary;
+  }, { total: 0, pending: 0, dueSoon: 0, overdue: 0, done: 0 });
   const shown = files.filter((shipment) => (!query || [shipment.id, shipment.customer, shipment.bookingNo, shipment.line].join(" ").toLowerCase().includes(query.toLowerCase()))
     && Object.entries(shipmentFilters).every(([key, value]) => !value || value === "all" || (key === "entryMonth" ? shipment.entryDate.startsWith(value) : key === "paymentStatus" ? getShipmentPaymentStatus(shipment, 40) === value : shipment[key] === value)));
   const navigate = (key) => { setFile(null); setTab(key); };
   const openFile = (shipment) => { setFile(shipment); setTab("details"); };
-  const actionCenter = files.slice(0, 3).map((shipment, index) => ({ id: shipment.id, shipment, severity: index === 0 ? "high" : "warning", title: ["Confirm loading arrangement", "Review arrival documents", "Follow up on customer invoice"][index], type: "Operation", meta: shipment.bookingNo, detail: shipment.customer + " / " + shipment.pol + " - " + shipment.pod }));
+  const lifecycle = (id, transform) => { const updated = transform(files.find((shipment) => shipment.id === id)); setFiles((previous) => previous.map((shipment) => shipment.id === id ? updated : shipment)); if (file?.id === id) setFile(updated); return true; };
+  const cancellationProps = {
+    onCancelShipment: (id, draft) => lifecycle(id, (shipment) => cancelShipment(shipment, draft, user?.email || "demo@fsc.local", 40)),
+    onReactivateShipment: (id, reason) => lifecycle(id, (shipment) => reactivateShipment(shipment, reason, user?.email || "demo@fsc.local")),
+    onRefund: (id, draft) => lifecycle(id, (shipment) => recordCancellationRefund(shipment, draft, user?.email || "demo@fsc.local", 40)),
+  };
+  const actionCenter = files.filter((shipment) => !isShipmentCancelled(shipment)).slice(0, 3).map((shipment, index) => ({ id: shipment.id, shipment, severity: index === 0 ? "high" : "warning", title: ["Confirm loading arrangement", "Review arrival documents", "Follow up on customer invoice"][index], type: "Operation", meta: shipment.bookingNo, detail: shipment.customer + " / " + shipment.pol + " - " + shipment.pod }));
   return <div className="shell">
     <MobileNavigation tab={tab} onNavigate={navigate} canSeeFinance canEditCore role="viewer" saveStatus="Local demo / No live data" onSignOut={onSignOut} />
     <AppSidebar tab={tab} onNavigate={navigate} canSeeFinance canEditCore role="viewer" onSignOut={onSignOut} activeFxRate={40} totals={totals} saveStatus="Local preview / Sample data" />
@@ -75,13 +93,13 @@ export function WorkspacePreview({ user, onSignOut }) {
         financialDashboard={{ customerRemaining: revenue, customerCollected: 0, supplierPaid: 0, supplierPayables: costs }} cashPosition={0}
         monthlyFinancialDashboard={{ sales: revenue, purchases: costs, expectedProfit: revenue - costs, cashIn: 0, cashOut: 0, shipments: files.length, receivableRemaining: revenue, payableRemaining: costs }}
         financialMonth={month} setFinancialMonth={setMonth} dashboardCharts={{ monthlyProfit: [{ name: today.slice(0, 7), value: revenue - costs }], monthlyCollections: [], topCustomers: [], expensesByCompany: [] }} />}
-      {tab === "financialManagement" && <FinancePreview />}
-      {tab === "operationCenter" && <OperationPreview />}
-      {tab === "reports" && <ReportsPreview />}
+      {tab === "financialManagement" && <FinancePreview shipments={files} onChange={setFiles} />}
+      {tab === "operationCenter" && <OperationCenter shipments={files} canEdit={false} onOpenShipment={openFile} />}
+      {tab === "reports" && <ReportsPreview shipments={files} openShipmentDetails={openFile} />}
       {tab === "shipments" && <ShipmentsScreen userId="fsc-workspace-preview" query={query} setQuery={setQuery} shipmentFilters={shipmentFilters}
         resetShipmentFilters={() => { setQuery(""); setFilters(initialFilters); }} updateShipmentFilter={(key, value) => setFilters((previous) => ({ ...previous, [key]: value }))}
         customers={customers} suppliers={companies} ports={ports} setLineFilter={() => {}} canSeeFinance role="viewer" filtered={shown} activeFxRate={40} openShipmentDetails={openFile} />}
-      {tab === "details" && file && <ShipmentDetailsScreen key={file.id} selectedShipment={file} activeFxRate={40} canSeeFinance canEditOperation={false} canEditCore={false} editForm={{}} setTab={navigate} role="viewer" operationProps={{ canEdit: false }} />}
+      {tab === "details" && file && <ShipmentDetailsScreen key={file.id} cancellationProps={cancellationProps} selectedShipment={file} activeFxRate={40} canSeeFinance canEditOperation={false} canEditCore={false} editForm={{}} setTab={navigate} role="admin" operationProps={{ canEdit: false }} />}
       {tab === "booking" && <BookingScreen bookingForm={bookingForm} customers={customers} suppliers={companies} ports={ports} updateBooking={(key, value) => setBookingForm((previous) => ({ ...previous, [key]: value }))}
         addShipmentFromForm={(event) => { event.preventDefault(); setFiles((previous) => [{ ...bookingForm, id: "DEMO-" + crypto.randomUUID().slice(0, 6), financialInvoices: [], payments: [], documents: [], tasks: [] }, ...previous]); navigate("shipments"); }} />}
       {tab === "customers" && <CustomersScreen canEditCore={false} customers={customers} shipments={files} activeFxRate={40} openShipmentDetails={openFile} role="viewer" />}

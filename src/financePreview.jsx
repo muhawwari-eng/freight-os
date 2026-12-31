@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { FinancialManagementScreen } from "./screens/FinancialManagementScreen";
 import { allocateSupplierSettlement, supplierOpenInvoices } from "./utils/supplierSettlement";
 import { getNextFinancialInvoiceNumber, getInvoicePaymentType } from "./utils/freight";
+import { cancelShipment, reactivateShipment, recordCancellationRefund } from "./utils/cancellation";
 import "./styles/fsc-workspace.css";
 
 const customers = [{ id: "a", name: "Demo Trading" }, { id: "b", name: "Demo Industries" }];
@@ -18,14 +19,20 @@ function initialFiles() {
     ], payments: [{ id: "payment-" + index, invoiceId: "sale-" + index, purchaseType: "Customer Receipt", company: customers[index % 2].name, amount: 500, currency: "USD", fxRate: 1, paidDate: "2026-12-02" }], timeline: [], tasks: [],
   }));
 }
-export function FinancePreview() {
-  const [shipments, setShipments] = useState(initialFiles);
+export function FinancePreview({ shipments: providedFiles, onChange }) {
+  const [localFiles, setLocalFiles] = useState(initialFiles);
+  const shipments = providedFiles || localFiles;
+  const setShipments = onChange || setLocalFiles;
   const [mode, setMode] = useState("owner");
   const change = (id, fn) => setShipments((previous) => previous.map((shipment) => shipment.id === id ? fn(shipment) : shipment));
   const appendPayment = (shipment, payment) => ({ ...shipment, payments: [...shipment.payments, { ...payment, id: crypto.randomUUID() }] });
+  const lifecycle = (id, transform) => { const updated = transform(shipments.find((shipment) => shipment.id === id)); change(id, () => updated); return true; };
   return <main className="financePreviewShell">
     <div className="financePreviewBar"><span className="badge">{t("Local demo / No live data")}</span><select aria-label="Preview permissions" value={mode} onChange={(event) => setMode(event.target.value)}><option value="owner">{t("Owner")}</option><option value="viewer">{t("Read-only")}</option><option value="supplier">{t("Supplier Presentation")}</option></select></div>
     <FinancialManagementScreen key={mode} shipments={shipments} customers={customers} suppliers={suppliers} activeFxRate={40} canManagePayments={mode === "owner"} hideSales={mode === "supplier"}
+      onCancelShipment={(id, draft) => lifecycle(id, (shipment) => cancelShipment(shipment, draft, "demo@fsc.local", 40))}
+      onReactivateShipment={(id, reason) => lifecycle(id, (shipment) => reactivateShipment(shipment, reason, "demo@fsc.local"))}
+      onRefund={(id, draft) => lifecycle(id, (shipment) => recordCancellationRefund(shipment, draft, "demo@fsc.local", 40))}
       saveFinancialInvoice={(id, form, editingId, calculatedId) => change(id, (shipment) => {
         const invoice = { ...form, id: editingId || crypto.randomUUID(), invoiceNo: editingId ? form.invoiceNo : getNextFinancialInvoiceNumber(shipment, form.invoiceType), amount: Number(form.amount), quantity: Number(form.quantity || 1), taxRate: Number(form.taxRate || 0) };
         return { ...shipment, financialInvoices: editingId ? shipment.financialInvoices.map((row) => row.id === editingId ? invoice : row) : [...shipment.financialInvoices, invoice], payments: shipment.payments.map((payment) => payment.invoiceId === calculatedId ? { ...payment, invoiceId: invoice.id } : payment) };

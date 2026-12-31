@@ -1,6 +1,7 @@
 import { t } from "../i18n/index.js";
 import { useMemo, useState } from "react";
 import { useSmallScreen } from "../utils/responsive";
+import { isShipmentCancelled } from "../utils/shipmentStatus";
 import { moveShipmentColumn, normalizeShipmentColumns, shipmentColumns } from "../utils/shipmentColumns";
 import { CustomerSelect, FormField, PortSelect } from "../components/freightComponents";
 import { calcNetProfit, calcSalesUsd, calcTotalCostUsd, getDaysLeft, getMissingDocumentTypes, getPaymentSummary, getShipmentBillableQty, getShipmentCalendarEvents, getShipmentHealth, getShipmentLoadDescription, getShipmentPaymentStatus, getShipmentUnitLabel, money } from "../utils/freight";
@@ -76,13 +77,16 @@ export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery,
   const viewFilteredShipments = useMemo(() => {
     return filtered.filter((shipment) => {
       if (savedView === "all") return true;
+      if (savedView === "active") return !isShipmentCancelled(shipment) && shipment.status !== "Completed";
+      if (savedView === "cancelled") return isShipmentCancelled(shipment);
       if (savedView === "arriving") {
+        if (isShipmentCancelled(shipment)) return false;
         const days = getDaysLeft(shipment.eta);
         return days !== null && days >= 0 && days <= 7;
       }
       if (savedView === "unpaid") return getPaymentSummary(shipment, activeFxRate).receivableRemaining > 0.01;
       if (savedView === "negativeProfit") return calcNetProfit(shipment, activeFxRate) < 0;
-      if (savedView === "missingDocs") return getMissingDocumentTypes(shipment).length > 0;
+      if (savedView === "missingDocs") return !isShipmentCancelled(shipment) && getMissingDocumentTypes(shipment).length > 0;
       return true;
     });
   }, [activeFxRate, filtered, savedView]);
@@ -105,6 +109,8 @@ export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery,
   const calendarEvents = useMemo(() => getShipmentCalendarEvents(sortedShipments).slice(0, 80), [sortedShipments]);
   const savedViews = [
     ["all", "All"],
+    ["active", "Active Files"],
+    ["cancelled", "Cancelled Files"],
     ["arriving", "Arriving 7 Days"],
     ["unpaid", "Open Receivables"],
     ["negativeProfit", "Negative Profit"],
@@ -166,7 +172,7 @@ export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery,
               <FormField label={t("POL")}><PortSelect value={shipmentFilters.pol} ports={[{ code: "all", name: "All Ports", country: "" }, ...ports]} onChange={(value) => updateShipmentFilter("pol", value)} /></FormField>
               <FormField label={t("POD")}><PortSelect value={shipmentFilters.pod} ports={[{ code: "all", name: "All Ports", country: "" }, ...ports]} onChange={(value) => updateShipmentFilter("pod", value)} /></FormField>
               <FormField label={t("Entry Month")}><input type="month" value={shipmentFilters.entryMonth || ""} onChange={(e) => updateShipmentFilter("entryMonth", e.target.value)} /></FormField>
-              <FormField label={t("Status")}><select value={shipmentFilters.status} onChange={(e) => updateShipmentFilter("status", e.target.value)}><option value="all">{t("All Statuses")}</option><option value="Draft">{t("Draft")}</option><option value="Booked">{t("Booked")}</option><option value="Loading">{t("Loading")}</option><option value="In Transit">{t("In Transit")}</option><option value="At Sea">{t("At Sea")}</option><option value="At Port">{t("At Port")}</option><option value="Arrived">{t("Arrived")}</option><option value="Completed">{t("Completed")}</option></select></FormField>
+              <FormField label={t("Status")}><select value={shipmentFilters.status} onChange={(e) => updateShipmentFilter("status", e.target.value)}><option value="all">{t("All Statuses")}</option><option value="Draft">{t("Draft")}</option><option value="Booked">{t("Booked")}</option><option value="Loading">{t("Loading")}</option><option value="In Transit">{t("In Transit")}</option><option value="At Sea">{t("At Sea")}</option><option value="At Port">{t("At Port")}</option><option value="Arrived">{t("Arrived")}</option><option value="Completed">{t("Completed")}</option><option value="Cancelled">{t("Cancelled")}</option></select></FormField>
               <FormField label={t("Cargo Type")}><select value={shipmentFilters.cargoType} onChange={(e) => updateShipmentFilter("cargoType", e.target.value)}><option value="all">{t("All Types")}</option><option value="FCL">{t("FCL")}</option><option value="LCL">{t("LCL Sea")}</option><option value="Air">{t("Air Freight")}</option><option value="RoadFull">{t("Road Full Truck")}</option><option value="Road">{t("Road Partial")}</option><option value="CrossFCL">{t("Cross FCL")}</option><option value="Cross">{t("Cross Partial")}</option></select></FormField>
               <FormField label={t("Payment")}><select value={shipmentFilters.paymentStatus} onChange={(e) => updateShipmentFilter("paymentStatus", e.target.value)}><option value="all">{t("All Payments")}</option><option value="Unpaid">{t("Unpaid")}</option><option value="Partially Paid">{t("Partially Paid")}</option><option value="Fully Paid">{t("Fully Paid")}</option></select></FormField>
             </div>
@@ -206,7 +212,7 @@ export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery,
                   {sortedShipments.map((shipment) => <tr key={shipment.id} onClick={() => openShipmentDetails(shipment)}>
                     {role === "admin" && <td onClick={(event) => event.stopPropagation()}><input aria-label={"Select " + shipment.id} type="checkbox" checked={selectedIds.includes(shipment.id)} onChange={(event) => toggleSelected(shipment.id, event.target.checked)} /></td>}
                     {visibleColumns.map((column) => <td key={column.key}>{renderColumn(shipment, column.key)}</td>)}
-                    {role === "admin" && <td><button className="dangerBtn" onClick={(event) => { event.stopPropagation(); deleteShipment(shipment.id); }}>{t("Delete")}</button></td>}
+                    {role === "admin" && <td><button className="dangerBtn" disabled={isShipmentCancelled(shipment) || Boolean(shipment.cancellationHistory?.length)} onClick={(event) => { event.stopPropagation(); deleteShipment(shipment.id); }}>{t("Delete")}</button></td>}
                   </tr>)}
                   {!sortedShipments.length && <tr><td colSpan={visibleColumns.length + (role === "admin" ? 2 : 0)}>{t("No shipments found.")}</td></tr>}
                 </tbody>
@@ -215,7 +221,7 @@ export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery,
 
             {effectiveViewMode === "kanban" && (
               <div className="kanbanBoard">
-                {kanbanStatuses.map((status) => (
+                {[...kanbanStatuses, "Cancelled"].map((status) => (
                   <div className="kanbanColumn" key={status}>
                     <h3>{t(status)} <span>{sortedShipments.filter((shipment) => shipment.status === status).length}</span></h3>
                     {sortedShipments.filter((shipment) => shipment.status === status).map((shipment) => (

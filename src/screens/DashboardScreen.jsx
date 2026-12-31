@@ -1,4 +1,5 @@
 import { t } from "../i18n/index.js";
+import { isShipmentCancelled } from "../utils/shipmentStatus";
 import { useState } from "react";
 import { Card, DashboardCharts, FormField, ProfitCard, ShipmentCard } from "../components/freightComponents";
 import { getDaysLeft, getMissingDocumentTypes, getShipmentFinancialLedger, money } from "../utils/freight";
@@ -119,8 +120,9 @@ function ActionList({ items, openShipmentDetails, limit }) {
 
 export function DashboardScreen({ totals, taskDashboard, canSeeFinance, notifications, clearNotifications, markNotificationRead, actionCenter, financialDashboard, cashPosition, monthlyFinancialDashboard, financialMonth, setFinancialMonth, dashboardCharts, shipments, activeFxRate, openShipmentDetails }) {
   const [dashboardTab, setDashboardTab] = useState("overview");
-  const latestShipments = shipments.slice(0, 8);
+  const latestShipments = shipments.filter((shipment) => !isShipmentCancelled(shipment)).slice(0, 8);
   const customerFollowUps = shipments
+    .filter((shipment) => !isShipmentCancelled(shipment))
     .map((shipment) => {
       const ledger = getShipmentFinancialLedger(shipment, activeFxRate);
       const etaDays = getDaysLeft(shipment.eta);

@@ -1,5 +1,7 @@
 import { t } from "../i18n/index.js";
 import { useState } from "react";
+import { ShipmentCancellation } from "../components/ShipmentCancellation";
+import { isShipmentCancelled } from "../utils/shipmentStatus";
 import { OperationCenter } from "./OperationCenter";
 import { CargoSelect, ContainerSelect, CustomerSelect, FormField, PaymentSelect, PaymentSummaryBox, PortSelect, StatusSelect, SupplierSelect } from "../components/freightComponents";
 import { generateInvoicePdf } from "../services/pdf";
@@ -139,7 +141,7 @@ function TimelineItem({ event }) {
   );
 }
 
-export function ShipmentDetailsScreen({ operationProps, selectedShipment, activeFxRate, canSeeFinance, canEditOperation, startEditShipment, setTab, isEditing, saveEditShipment, editForm, customers, updateEdit, canEditCore, suppliers, ports, setIsEditing, createAutoTasksForShipment, toggleTaskStatus, role, deleteTask, saveShipmentDocument, deleteShipmentDocument, toggleShipmentDocumentCustomerDownload, shareShipmentWithCustomer, disableShipmentShareLink, duplicateShipment, addInternalNoteToShipment }) {
+export function ShipmentDetailsScreen({ cancellationProps, operationProps, selectedShipment, activeFxRate, canSeeFinance, canEditOperation, startEditShipment, setTab, isEditing, saveEditShipment, editForm, customers, updateEdit, canEditCore, suppliers, ports, setIsEditing, createAutoTasksForShipment, toggleTaskStatus, role, deleteTask, saveShipmentDocument, deleteShipmentDocument, toggleShipmentDocumentCustomerDownload, shareShipmentWithCustomer, disableShipmentShareLink, duplicateShipment, addInternalNoteToShipment }) {
   const [detailTab, setDetailTab] = useState("overview");
   const [documentType, setDocumentType] = useState("Bill of Lading");
   const [noteText, setNoteText] = useState("");
@@ -182,12 +184,14 @@ export function ShipmentDetailsScreen({ operationProps, selectedShipment, active
         <div className="actions">
           {canEditOperation && <button className="ghostBtn" onClick={() => setDetailTab("share")}>{t("Share with Customer")}</button>}
           {canEditCore && <button className="ghostBtn" onClick={() => duplicateShipment(selectedShipment)}>{t("Duplicate")}</button>}
-          {canSeeFinance && <button className="saveBtn" onClick={() => generateInvoicePdf(selectedShipment, activeFxRate)}>{t("Generate Invoice")}</button>}
-          {canEditOperation && <button className="saveBtn" onClick={startEditShipment}>{t("Edit Shipment")}</button>}
+          {canSeeFinance && <button className="saveBtn" disabled={isShipmentCancelled(selectedShipment)} onClick={() => generateInvoicePdf(selectedShipment, activeFxRate)}>{t("Generate Invoice")}</button>}
+          {canEditOperation && !isShipmentCancelled(selectedShipment) && <button className="saveBtn" onClick={startEditShipment}>{t("Edit Shipment")}</button>}
           <button className="ghostBtn" onClick={() => setTab("shipments")}>{t("Back")}</button>
         </div>
       </div>
 
+      {canSeeFinance && (cancellationProps || isShipmentCancelled(selectedShipment)) && <ShipmentCancellation key={selectedShipment.id} shipment={selectedShipment} rate={activeFxRate} canManage={role === "admin" && Boolean(cancellationProps)} {...cancellationProps} />}
+      {!canSeeFinance && isShipmentCancelled(selectedShipment) && <p className="cancelledBadge">{t("Cancelled")}</p>}
       {isEditing ? (
         <ShipmentEditForm editForm={editForm} editIsFcl={editIsFcl} editIsAir={editIsAir} editIsFullTruck={editIsFullTruck} saveEditShipment={saveEditShipment} customers={customers} updateEdit={updateEdit} canEditCore={canEditCore} suppliers={suppliers} ports={ports} setIsEditing={setIsEditing} />
       ) : (
@@ -214,7 +218,7 @@ export function ShipmentDetailsScreen({ operationProps, selectedShipment, active
 
               <div className="quickActionGrid">
                 <button type="button" onClick={() => setDetailTab("documents")}>{t("Documents")}</button>
-                {canEditOperation && <button type="button" onClick={() => createAutoTasksForShipment(selectedShipment)}>{t("Create Reminders")}</button>}
+                {canEditOperation && !isShipmentCancelled(selectedShipment) && <button type="button" onClick={() => createAutoTasksForShipment(selectedShipment)}>{t("Create Reminders")}</button>}
                 {canSeeFinance && <button type="button" onClick={() => setTab("financialManagement")}>{t("Financial File")}</button>}
                 <button type="button" onClick={() => setDetailTab("share")}>{t("Share Link")}</button>
                 <button type="button" onClick={() => setDetailTab("notes")}>{t("Internal Notes")}</button>
@@ -329,7 +333,7 @@ export function ShipmentDetailsScreen({ operationProps, selectedShipment, active
                     {task.note && <p>{task.note}</p>}
                     {canEditOperation && (
                       <div className="actions mt">
-                        <button className="saveBtn" onClick={() => toggleTaskStatus(selectedShipment.id, task.id)}>{task.status === "Done" ? t("Mark Pending") : t("Mark Done")}</button>
+                        <button className="saveBtn" disabled={isShipmentCancelled(selectedShipment)} onClick={() => toggleTaskStatus(selectedShipment.id, task.id)}>{task.status === "Done" ? t("Mark Pending") : t("Mark Done")}</button>
                         {role === "admin" && <button className="dangerBtn" onClick={() => deleteTask(selectedShipment.id, task.id)}>{t("Delete")}</button>}
                       </div>
                     )}

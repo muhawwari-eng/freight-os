@@ -1,4 +1,5 @@
 import { t, formatDateTime } from "../i18n/index.js";
+import { isShipmentCancelled } from "../utils/shipmentStatus";
 import { useEffect, useRef, useState } from "react";
 import { useSmallScreen } from "../utils/responsive";
 import { FormField } from "../components/freightComponents";
@@ -71,8 +72,8 @@ export function OperationCenter({ shipments, canEdit, onTaskSave, onGenerate, on
   const [deadlineFile, setDeadlineFile] = useState(null);
   const updateFilter = (field, value) => setFilters((previous) => ({ ...previous, [field]: value }));
   const current = single ? scopedShipments[0] : scopedShipments.find((shipment) => shipment.id === fileId);
-  const rows = scopedShipments.flatMap((shipment) => (shipment.tasks || []).map((task) => ({ shipment, task, ...taskIndicators(shipment, task, now) })));
-  const alerts = scopedShipments.flatMap((shipment) => (shipment.operationAlerts || []).filter((alert) => !alert.read && (shipment.tasks || []).some((task) => task.id === alert.taskId && !operationDone(task))).map((alert) => ({ ...alert, shipment })));
+  const rows = scopedShipments.filter((shipment) => single || !isShipmentCancelled(shipment)).flatMap((shipment) => (shipment.tasks || []).map((task) => ({ shipment, task, ...taskIndicators(shipment, task, now) })));
+  const alerts = scopedShipments.filter((shipment) => !isShipmentCancelled(shipment)).flatMap((shipment) => (shipment.operationAlerts || []).filter((alert) => !alert.read && (shipment.tasks || []).some((task) => task.id === alert.taskId && !operationDone(task))).map((alert) => ({ ...alert, shipment })));
   const active = scopedShipments.filter((shipment) => !["Completed", "Cancelled"].includes(shipment.status) && !shipment.operationClosed);
   const missingFiles = new Set(rows.filter((row) => row.missing).map((row) => row.shipment.id));
   const completedToday = (row) => operationStatus(row.task) === "Completed" && row.task.completedAt && operationDay(row.task.completedAt) === operationDay(now);
@@ -117,7 +118,7 @@ export function OperationCenter({ shipments, canEdit, onTaskSave, onGenerate, on
     <div className="operationFileBar">
       {!single && <FormField label={t("Shipment File")}><select value={fileId} onChange={(event) => { setFileId(event.target.value); setView("all"); }}><option value="">{t("All Files")}</option>{scopedShipments.map((shipment) => <option key={shipment.id} value={shipment.id}>{shipment.id} / {shipment.bookingNo || "-"} / {shipment.customer}</option>)}</select></FormField>}
       {current && <><b>{current.id} / {operationProgress(current).percent}%</b><progress max="100" value={operationProgress(current).percent} />
-        {canEdit && <div className="actions"><button type="button" className="ghostBtn" onClick={() => { if (confirm(t("Generate missing checklist tasks for this file? Existing tasks will stay unchanged."))) onGenerate(current.id); }}>{t("Generate Checklist")}</button><button type="button" className="ghostBtn" onClick={() => setEditing({ shipment: current, task: { status: "Pending", priority: "Normal" } })}>{t("Add Task")}</button><button type="button" className="ghostBtn" onClick={() => setDeadlineFile(current)}>{t("Deadlines")}</button><button type="button" className="ghostBtn" onClick={() => {
+        {canEdit && !isShipmentCancelled(current) && <div className="actions"><button type="button" className="ghostBtn" onClick={() => { if (confirm(t("Generate missing checklist tasks for this file? Existing tasks will stay unchanged."))) onGenerate(current.id); }}>{t("Generate Checklist")}</button><button type="button" className="ghostBtn" onClick={() => setEditing({ shipment: current, task: { status: "Pending", priority: "Normal" } })}>{t("Add Task")}</button><button type="button" className="ghostBtn" onClick={() => setDeadlineFile(current)}>{t("Deadlines")}</button><button type="button" className="ghostBtn" onClick={() => {
           if (!current.operationClosed && (current.tasks || []).some((task) => !operationDone(task)) && !confirm(t("This file has incomplete tasks. Close operation anyway?"))) return;
           onShipmentSave(current.id, { operationClosed: !current.operationClosed });
         }}>{current.operationClosed ? t("Reopen Operation") : t("Close Operation")}</button></div>}
@@ -139,7 +140,7 @@ export function OperationCenter({ shipments, canEdit, onTaskSave, onGenerate, on
         <td data-label={t("Deadline")} data-field="deadline">{Number.isFinite(row.due) ? formatDateTime(row.due) : t("No deadline")}{row.overdue && <small className="operationWarning">{t("Overdue")}</small>}</td>
         <td data-label={t("Priority")} data-field="priority">{t(row.task.priority || t("Normal"))}</td><td data-label={t("Status")} data-field="status"><span className={"operationStatus status" + operationStatus(row.task).replaceAll(" ", "")}>{t(operationStatus(row.task))}</span></td>
         <td data-label={t("Follow-up")} data-field="follow-up">{t(row.task.waitingFor || "-")}<small>{row.task.nextFollowUp || ""}</small>{row.followUpDue && <small className="operationWarning">{t("Follow up now")}</small>}</td>
-        <td data-label={t("Action")} data-field="action">{canEdit && <div className="operationTaskActions">
+        <td data-label={t("Action")} data-field="action">{canEdit && !isShipmentCancelled(row.shipment) && <div className="operationTaskActions">
           <button type="button" className="ghostBtn" onClick={() => setEditing(row)}>{t("Edit / Note")}</button>
           {!operationDone(row.task) && <button type="button" className="saveBtn" onClick={() => taskChange(row, { status: "Completed" })}>{t("Complete")}</button>}
           {operationStatus(row.task) === "Waiting for Reply" && <button type="button" className="ghostBtn" onClick={() => taskChange(row, { status: "In Progress", waitingFor: "", nextFollowUp: "" })}>{t("Reply Received")}</button>}
