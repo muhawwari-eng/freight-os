@@ -2,8 +2,12 @@ import { t } from "./i18n/index.js";
 import { useTranslation } from "react-i18next";
 import { cancelShipment, reactivateShipment, recordCancellationRefund } from "./utils/cancellation";
 import { isShipmentCancelled } from "./utils/shipmentStatus";
-import { getReportExpenses } from "./utils/freight";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { assertFiscalMutation, fiscalRange, fiscalShipmentView, fiscalFinancialShipments, periodFinancials } from "./utils/fiscalYears";
+import { useFiscalYears } from "./utils/useFiscalYears";
+import { loadFiscalState, setFiscalStartMonth, changeFiscalYearStatus } from "./services/fiscalYears";
+import { FiscalYearBar } from "./components/FiscalYearBar";
+import { buildAccountReport, buildReportEvents } from "./utils/reporting";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -11,8 +15,8 @@ import Login from "./Login";
 import { supabase } from "./supabase";
 import { DEFAULT_OPERATION_EMAIL, EMAILJS_PUBLIC_KEY, EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, REMINDER_EMAIL_ENDPOINT } from "./config/email";
 import { defaultFxSettings, defaultSuppliers, defaultWorldPorts, emptyBookingForm, emptyCustomerForm, emptyEditForm, emptyExpenseForm, emptyPaymentForm, emptyPortForm, emptyReceivableForm, emptySupplierForm, emptyTaskForm, emptyTransportForm, getLocalTodayDateKey, getLocationType, getNextCustomerId, getNextSupplierId } from "./data/defaults";
-import { addDays, buildReminderMessage, calcExpensesUsd, calcGrossProfit, calcNetProfit, calcSalesUsd, calcTotalCostUsd, dedupeShipments, getAgingReport, getCurrentMonthKey, getDateRangeLabel, getDaysLeft, getExpenses, getFinancialInvoices, getInvoicePaymentType, getMonthKey, getNextFinancialInvoiceNumber, getNextShipmentId, getPaymentSummary, getPayments, getRate, getReminderEventsForShipment, getReminderSentKey, getShipmentBillableQty, getShipmentDocuments, getShipmentFinancialLedger, getShipmentInternalNotes, getShipmentLoadDescription, getShipmentPaymentStatus, getShipmentReportDate, getShipmentShareLinks, getShipmentUnitLabel, getTaskStatus, getTasks, getTransports, isAirShipment, isDateInRange, isFclShipment, isFullTruckShipment, isReminderAlreadySent, money, normalizeShipment, paymentAmountUsd, safeFileName, toDateKey } from "./utils/freight";
-import { ownedTables, readOwnedRows, saveOwnedRows } from "./services/ownedStorage";
+import { addDays, buildReminderMessage, calcNetProfit, calcSalesUsd, dedupeShipments, getAgingReport, getCurrentMonthKey, getDateRangeLabel, getDaysLeft, getExpenses, getFinancialInvoices, getInvoicePaymentType, getMonthKey, getNextFinancialInvoiceNumber, getNextShipmentId, getPayments, getRate, getReminderEventsForShipment, getReminderSentKey, getShipmentBillableQty, getShipmentDocuments, getShipmentFinancialLedger, getShipmentInternalNotes, getShipmentLoadDescription, getShipmentPaymentStatus, getShipmentReportDate, getShipmentShareLinks, getShipmentUnitLabel, getTaskStatus, getTasks, getTransports, isAirShipment, isDateInRange, isFclShipment, isFullTruckShipment, isReminderAlreadySent, money, normalizeShipment, paymentAmountUsd, safeFileName, toDateKey } from "./utils/freight";
+import { ownedTables, readOwnedRows, rememberShipmentBaseline, saveOwnedRows } from "./services/ownedStorage";
 import { DashboardScreen } from "./screens/DashboardScreen";
 import { ShipmentDetailsScreen } from "./screens/ShipmentDetailsScreen";
 import { ShipmentsScreen } from "./screens/ShipmentsScreen";
@@ -100,7 +104,15 @@ export default function App({ authenticatedUser }) {
     window.addEventListener("storage", syncPresentation);
     return () => window.removeEventListener("storage", syncPresentation);
   }, []);
-  const [shipments, setShipments] = useState([]);
+  const [shipments, setShipmentRows] = useState([]);
+  const shipmentRowsRef = useRef([]);
+  const fiscalStateRef = useRef({ periods: [] });
+  const setShipments = useCallback((update, loading = false) => {
+    const next = typeof update === "function" ? update(shipmentRowsRef.current) : update;
+    try { if (!loading) assertFiscalMutation(shipmentRowsRef.current, next, fiscalStateRef.current.periods); }
+    catch (error) { alert(t(error.message)); return false; }
+    shipmentRowsRef.current = next; setShipmentRows(next); return true;
+  }, []);
 
   const [fxSettings, setFxSettings] = useState(() => {
     const saved = localStorage.getItem("freight_fx_settings");
@@ -132,7 +144,11 @@ export default function App({ authenticatedUser }) {
   const [lineFilter, setLineFilter] = useState("all");
   const [tab, setTab] = useState("dashboard");
   const [globalSearch, setGlobalSearch] = useState("");
-  const [selectedShipment, setSelectedShipment] = useState(null);
+  const [selectedShipment, setSelectedShipmentRow] = useState(null);
+  const setSelectedShipment = useCallback((update) => setSelectedShipmentRow((previous) => {
+    const candidate = typeof update === "function" ? update(previous) : update;
+    return candidate ? shipmentRowsRef.current.find((item) => item.id === candidate.id) || candidate : null;
+  }), []);
   const [bookingForm, setBookingForm] = useState(emptyBookingForm);
   const [transportForm, setTransportForm] = useState(emptyTransportForm);
   const [expenseForm, setExpenseForm] = useState(emptyExpenseForm);
@@ -153,8 +169,8 @@ export default function App({ authenticatedUser }) {
   const [supplierForm, setSupplierForm] = useState(emptySupplierForm);
   const [portForm, setPortForm] = useState(emptyPortForm);
   const [onlineDataLoaded, setOnlineDataLoaded] = useState(false);
-  const [reportFromDate, setReportFromDate] = useState("");
-  const [reportToDate, setReportToDate] = useState("");
+  const [reportFromSelection, setReportFromDate] = useState(null);
+  const [reportToSelection, setReportToDate] = useState(null);
   const [clientReportCustomer, setClientReportCustomer] = useState("all");
   const [supplierReportSupplier, setSupplierReportSupplier] = useState("all");
   const [financialMonth, setFinancialMonth] = useState(getCurrentMonthKey());
@@ -188,6 +204,15 @@ export default function App({ authenticatedUser }) {
   const canManagePayments = role === "admin";
   const canEditOperation = canEditCore || role === "operation";
   const activeFxRate = Number(fxSettings.mode === "auto" ? fxSettings.autoRate : fxSettings.manualRate) || 1;
+  const fiscalBackend = useMemo(() => ({ load: loadFiscalState, setMonth: setFiscalStartMonth,
+    changeStatus: (year, reason, close, rate) => changeFiscalYearStatus(user?.id, shipmentRowsRef.current, year, reason, close, rate) }), [user?.id]);
+  const fiscal = useFiscalYears({ shipments, rate: activeFxRate, ownerId: user?.id, canManage: canManagePayments, backend: fiscalBackend });
+  fiscalStateRef.current = fiscal;
+  const financialRows = useMemo(() => fiscalFinancialShipments(shipments, fiscal.periods, activeFxRate), [shipments, fiscal.periods, activeFxRate]);
+  const reportFromDate = reportFromSelection ?? fiscal.range.from;
+  const reportToDate = reportToSelection ?? fiscal.range.to;
+  const operationalShipments = useMemo(() => fiscalShipmentView(shipments, fiscal.year, fiscal.startMonth), [shipments, fiscal.year, fiscal.startMonth]);
+  const changeFiscalSelection = (value) => { fiscal.setYear(value); const range = fiscalRange(value, fiscal.startMonth); setReportFromDate(range.from); setReportToDate(range.to); setFinancialMonth(range.from ? range.from.slice(0, 7) : getCurrentMonthKey()); };
   const globalSearchResults = useMemo(() => {
     const term = globalSearch.trim().toLowerCase();
     if (term.length < 2) return [];
@@ -305,6 +330,7 @@ export default function App({ authenticatedUser }) {
       ]);
 
       const onlineShipments = readOwnedRows(shipmentsResult, normalizeShipment);
+      rememberShipmentBaseline(ownerId, shipmentsResult.data || []);
       const onlineCustomers = readOwnedRows(customersResult);
       if (backupsResult.error) console.warn("Could not load online backup:", backupsResult.error);
       const latestBackup = backupsResult.error ? null : backupsResult.data?.[0] || null;
@@ -322,7 +348,7 @@ export default function App({ authenticatedUser }) {
           ? localCustomers
           : backupCustomers;
 
-      setShipments(dedupeShipments(nextShipments));
+      setShipments(dedupeShipments(nextShipments), true);
       setCustomers(nextCustomers);
 
       setOnlineDataLoaded(true);
@@ -399,7 +425,7 @@ export default function App({ authenticatedUser }) {
       setUser(currentUser);
 
       if (currentUser) {
-        setShipments([]);
+        setShipments([], true);
         setCustomers([]);
         setSuppliers(defaultSuppliers);
         setSharedSuppliersLoaded(false);
@@ -549,7 +575,7 @@ export default function App({ authenticatedUser }) {
   const filtered = useMemo(() => {
     return shipments.filter((s) => {
       const paymentStatus = getShipmentPaymentStatus(s, activeFxRate);
-      const text = `${s.id} ${s.customer} ${s.line} ${s.pol} ${s.pod} ${s.bookingNo} ${s.vessel} ${s.status} ${paymentStatus}`.toLowerCase();
+      const text = `${s.id} ${(s.previousShipmentIds || []).join(" ")} ${s.customer} ${s.line} ${s.pol} ${s.pod} ${s.bookingNo} ${s.vessel} ${s.status} ${paymentStatus}`.toLowerCase();
       const matchesSearch = text.includes(query.toLowerCase());
       const matchesLegacyLine = lineFilter === "all" || s.line === lineFilter;
       const matchesFilters =
@@ -567,62 +593,56 @@ export default function App({ authenticatedUser }) {
   }, [shipments, query, lineFilter, shipmentFilters, activeFxRate]);
 
   const totals = useMemo(() => {
-    return shipments.reduce(
+    const operationalIds = new Set(operationalShipments.map((shipment) => shipment.id));
+    return financialRows.reduce(
       (acc, s) => {
-        acc.shipments += 1;
-        if (!isShipmentCancelled(s)) acc.containers += getShipmentBillableQty(s);
-        acc.revenue += calcSalesUsd(s, activeFxRate);
-        acc.costs += calcTotalCostUsd(s, activeFxRate);
-        acc.grossProfit += calcGrossProfit(s, activeFxRate);
-        acc.netProfit += calcNetProfit(s, activeFxRate);
-        acc.expenses += isShipmentCancelled(s) ? getShipmentFinancialLedger(s, activeFxRate).purchaseRows.filter((row) => row.category === "Expense").reduce((sum, row) => sum + row.totalUsd, 0) : calcExpensesUsd(s);
-        if (!isShipmentCancelled(s)) { if (isFclShipment(s)) acc.fcl += Number(s.qty || 0); else acc.lcl += 1; }
-        if (getShipmentPaymentStatus(s, activeFxRate) === "Unpaid") acc.unpaid += 1;
-        if ((s.status || "").toLowerCase().includes("arrived")) acc.arrived += 1;
-        if ((s.status || "").toLowerCase().includes("sea") || (s.status || "").toLowerCase().includes("transit")) acc.atSea += 1;
+        const inScope = operationalIds.has(s.id);
+        if (inScope) acc.shipments += 1;
+        if (inScope && !isShipmentCancelled(s)) acc.containers += getShipmentBillableQty(s);
+        const movements = periodFinancials([s], activeFxRate, fiscal.range.from, fiscal.range.to);
+        acc.revenue += movements.revenue;
+        acc.costs += movements.costs;
+        acc.grossProfit += movements.grossProfit;
+        acc.netProfit += movements.netProfit;
+        acc.expenses += movements.expenses;
+        if (inScope && !isShipmentCancelled(s)) { if (isFclShipment(s)) acc.fcl += Number(s.qty || 0); else acc.lcl += 1; }
+        if (inScope && getShipmentPaymentStatus(s, activeFxRate) === "Unpaid") acc.unpaid += 1;
+        if (inScope && (s.status || "").toLowerCase().includes("arrived")) acc.arrived += 1;
+        if (inScope && ((s.status || "").toLowerCase().includes("sea") || (s.status || "").toLowerCase().includes("transit"))) acc.atSea += 1;
         return acc;
       },
       { shipments: 0, containers: 0, revenue: 0, costs: 0, grossProfit: 0, netProfit: 0, expenses: 0, fcl: 0, lcl: 0, unpaid: 0, arrived: 0, atSea: 0 }
     );
-  }, [shipments, activeFxRate]);
+  }, [financialRows, operationalShipments, activeFxRate, fiscal.range.from, fiscal.range.to]);
 
 
   const financialDashboard = useMemo(() => {
-    return shipments.reduce(
-      (acc, shipment) => {
-        const summary = getPaymentSummary(shipment, activeFxRate);
-        acc.invoiceTotal += summary.receivableDue;
-        acc.customerCollected += summary.receivablePaid;
-        acc.customerRemaining += summary.receivableRemaining;
-        acc.supplierPayables += summary.payableDue;
-        acc.supplierPaid += summary.payablePaid;
-        acc.supplierRemaining += summary.payableRemaining;
-        return acc;
-      },
-      {
-        invoiceTotal: 0,
-        customerCollected: 0,
-        customerRemaining: 0,
-        supplierPayables: 0,
-        supplierPaid: 0,
-        supplierRemaining: 0,
-      }
-    );
-  }, [shipments, activeFxRate]);
+    const events = buildReportEvents(financialRows, activeFxRate);
+    const customer = buildAccountReport(events, { side: "Customer", ...fiscal.range });
+    const supplier = buildAccountReport(events, { side: "Supplier", ...fiscal.range });
+    const movements = periodFinancials(financialRows, activeFxRate, fiscal.range.from, fiscal.range.to);
+    const customerRemaining = customer.rows.reduce((sum, row) => sum + Math.max(row.closing, 0), 0);
+    const supplierRemaining = supplier.rows.reduce((sum, row) => sum + Math.max(row.closing, 0), 0);
+    return { invoiceTotal: movements.revenue, customerCollected: movements.cashIn, customerRemaining,
+      supplierPayables: supplierRemaining, supplierPaid: movements.cashOut, supplierRemaining, closingCash: movements.closingCash };
+  }, [financialRows, activeFxRate, fiscal.range]);
 
-  const cashPosition = financialDashboard.customerCollected - financialDashboard.supplierPaid;
+  const cashPosition = financialDashboard.closingCash;
 
   const monthlyFinancialDashboard = useMemo(() => {
-    const selectedShipments = shipments.filter((shipment) => getMonthKey(getShipmentReportDate(shipment)) === financialMonth);
+    const selectedShipments = financialRows;
+    const monthFrom = financialMonth + "-01";
+    const monthTo = new Date(Date.UTC(Number(financialMonth.slice(0, 4)), Number(financialMonth.slice(5, 7)), 0)).toISOString().slice(0, 10);
     return selectedShipments.reduce(
       (acc, shipment) => {
         const ledger = getShipmentFinancialLedger(shipment, activeFxRate);
+        const movements = periodFinancials([shipment], activeFxRate, monthFrom, monthTo);
         if (!isShipmentCancelled(shipment)) acc.shipments += 1;
-        acc.sales += ledger.salesTotal;
-        acc.purchases += ledger.purchasesTotal;
-        acc.expectedProfit += ledger.expectedProfit;
-        acc.cashIn += ledger.cashIn;
-        acc.cashOut += ledger.cashOut;
+        acc.sales += movements.revenue;
+        acc.purchases += movements.costs;
+        acc.expectedProfit += movements.netProfit;
+        acc.cashIn += movements.cashIn;
+        acc.cashOut += movements.cashOut;
         acc.receivableRemaining += ledger.salesRemaining;
         acc.payableRemaining += ledger.purchasesRemaining;
         return acc;
@@ -639,7 +659,7 @@ export default function App({ authenticatedUser }) {
         payableRemaining: 0,
       }
     );
-  }, [shipments, activeFxRate, financialMonth]);
+  }, [financialRows, activeFxRate, financialMonth]);
 
   const actionCenter = useMemo(() => {
     const severityRank = { high: 0, warning: 1, info: 2 };
@@ -791,7 +811,7 @@ export default function App({ authenticatedUser }) {
 
   const taskDashboard = useMemo(() => {
     const acc = { total: 0, pending: 0, done: 0, overdue: 0, dueSoon: 0 };
-    shipments.forEach((shipment) => {
+    operationalShipments.forEach((shipment) => {
       if (isShipmentCancelled(shipment)) return;
       getTasks(shipment).forEach((task) => {
         if (task.status === "Not Applicable") return;
@@ -806,10 +826,10 @@ export default function App({ authenticatedUser }) {
       });
     });
     return acc;
-  }, [shipments]);
+  }, [operationalShipments]);
 
   const allTasks = useMemo(() => {
-    return shipments
+    return operationalShipments
       .filter((shipment) => !isShipmentCancelled(shipment))
       .flatMap((shipment) =>
         getTasks(shipment).map((task) => ({
@@ -829,7 +849,7 @@ export default function App({ authenticatedUser }) {
         return true;
       })
       .sort((a, b) => String(a.dueDate || "9999-12-31").localeCompare(String(b.dueDate || "9999-12-31")));
-  }, [shipments, taskFilter]);
+  }, [operationalShipments, taskFilter]);
 
   const selectedTaskShipment = useMemo(() => shipments.find((shipment) => shipment.id === taskForm.shipmentId) || null, [shipments, taskForm.shipmentId]);
 
@@ -839,24 +859,13 @@ export default function App({ authenticatedUser }) {
     const topCustomersMap = new Map();
     const expenseCompaniesMap = new Map();
 
-    shipments.forEach((shipment) => {
-      const shipmentMonth = getMonthKey(getShipmentReportDate(shipment)) || "No date";
-      monthlyProfitMap.set(shipmentMonth, (monthlyProfitMap.get(shipmentMonth) || 0) + calcNetProfit(shipment, activeFxRate));
-
-      const customer = shipment.customer || "Unknown Customer";
-      topCustomersMap.set(customer, (topCustomersMap.get(customer) || 0) + calcSalesUsd(shipment, activeFxRate));
-
-      getReportExpenses(shipment, activeFxRate).forEach((expense) => {
-        const company = expense.company || "Not set";
-        expenseCompaniesMap.set(company, (expenseCompaniesMap.get(company) || 0) + Number(expense.amountUsd || 0));
-      });
-
-      getPayments(shipment)
-        .filter((payment) => payment.purchaseType === "Customer Receipt")
-        .forEach((payment) => {
-          const collectionMonth = getMonthKey(payment.paidDate || payment.createdAt || getShipmentReportDate(shipment)) || "No date";
-          monthlyCollectionsMap.set(collectionMonth, (monthlyCollectionsMap.get(collectionMonth) || 0) + paymentAmountUsd(payment, shipment, activeFxRate));
-        });
+    periodFinancials(financialRows, activeFxRate, fiscal.range.from, fiscal.range.to).events.forEach((event) => {
+      const month = getMonthKey(event.date) || "No date";
+      monthlyProfitMap.set(month, (monthlyProfitMap.get(month) || 0) + (event.side === "Customer" ? event.charge : -event.charge));
+      if (event.side === "Customer") {
+        topCustomersMap.set(event.party, (topCustomersMap.get(event.party) || 0) + event.charge);
+        monthlyCollectionsMap.set(month, (monthlyCollectionsMap.get(month) || 0) + event.paid);
+      } else if (event.category === "Expense") expenseCompaniesMap.set(event.party, (expenseCompaniesMap.get(event.party) || 0) + event.charge);
     });
 
     const toRows = (map) => Array.from(map.entries()).map(([name, value]) => ({ name, value: Number(value || 0) }));
@@ -869,20 +878,23 @@ export default function App({ authenticatedUser }) {
       topCustomers: toRows(topCustomersMap).sort(byValue).slice(0, 8),
       expensesByCompany: toRows(expenseCompaniesMap).sort(byValue).slice(0, 8),
     };
-  }, [shipments, activeFxRate]);
+  }, [financialRows, activeFxRate, fiscal.range.from, fiscal.range.to]);
 
   const reportData = useMemo(() => {
-    const selectedShipments = shipments.filter((s) => isDateInRange(getShipmentReportDate(s), reportFromDate, reportToDate));
+    const period = periodFinancials(financialRows, activeFxRate, reportFromDate, reportToDate);
+    const touched = new Set(period.events.map((event) => event.shipment.id));
+    const selectedShipments = financialRows.filter((s) => touched.has(s.id) || isDateInRange(getShipmentReportDate(s), reportFromDate, reportToDate));
 
     const summary = selectedShipments.reduce(
       (acc, s) => {
         acc.shipments += 1;
         acc.containers += getShipmentBillableQty(s);
-        acc.revenue += calcSalesUsd(s, activeFxRate);
-        acc.costs += calcTotalCostUsd(s, activeFxRate);
-        acc.grossProfit += calcGrossProfit(s, activeFxRate);
-        acc.expenses += getReportExpenses(s, activeFxRate).reduce((sum, expense) => sum + Number(expense.amountUsd || 0), 0);
-        acc.netProfit += calcNetProfit(s, activeFxRate);
+        const movements = periodFinancials([s], activeFxRate, reportFromDate, reportToDate);
+        acc.revenue += movements.revenue;
+        acc.costs += movements.costs;
+        acc.grossProfit += movements.grossProfit;
+        acc.expenses += movements.expenses;
+        acc.netProfit += movements.netProfit;
         return acc;
       },
       { shipments: 0, containers: 0, revenue: 0, costs: 0, grossProfit: 0, expenses: 0, netProfit: 0 }
@@ -895,15 +907,16 @@ export default function App({ authenticatedUser }) {
       const customerKey = s.customer || "Unknown Customer";
       const customerRow = customersMap.get(customerKey) || { name: customerKey, shipments: 0, revenue: 0, netProfit: 0 };
       customerRow.shipments += 1;
-      customerRow.revenue += calcSalesUsd(s, activeFxRate);
-      customerRow.netProfit += calcNetProfit(s, activeFxRate);
+      const movements = periodFinancials([s], activeFxRate, reportFromDate, reportToDate);
+      customerRow.revenue += movements.revenue;
+      customerRow.netProfit += movements.netProfit;
       customersMap.set(customerKey, customerRow);
 
-      getReportExpenses(s, activeFxRate).forEach((expense) => {
-        const companyKey = expense.company || "Not set";
+      movements.events.filter((event) => event.side === "Supplier" && event.category === "Expense").forEach((expense) => {
+        const companyKey = expense.party || "Not set";
         const companyRow = expenseCompaniesMap.get(companyKey) || { company: companyKey, count: 0, amountUsd: 0 };
         companyRow.count += 1;
-        companyRow.amountUsd += Number(expense.amountUsd || 0);
+        companyRow.amountUsd += expense.charge;
         expenseCompaniesMap.set(companyKey, companyRow);
       });
     });
@@ -914,7 +927,14 @@ export default function App({ authenticatedUser }) {
       customers: Array.from(customersMap.values()).sort((a, b) => b.netProfit - a.netProfit),
       expenseCompanies: Array.from(expenseCompaniesMap.values()).sort((a, b) => b.amountUsd - a.amountUsd),
     };
-  }, [shipments, reportFromDate, reportToDate, activeFxRate]);
+  }, [financialRows, reportFromDate, reportToDate, activeFxRate]);
+
+  function reportFinancials(shipment) {
+    const movements = periodFinancials([shipment], activeFxRate, reportFromDate, reportToDate);
+    const events = buildReportEvents([shipment], activeFxRate);
+    const balance = (side) => buildAccountReport(events, { side, from: reportFromDate, to: reportToDate }).rows.reduce((sum, row) => sum + Math.max(row.closing, 0), 0);
+    return { ...movements, receivableRemaining: balance("Customer"), payableRemaining: balance("Supplier") };
+  }
 
   function reportShipmentRows(rows = reportData.shipments) {
     return rows.map((s) => ({
@@ -939,15 +959,15 @@ export default function App({ authenticatedUser }) {
       ETA: s.eta || "",
       Status: s.status || "",
       Payment: getShipmentPaymentStatus(s, activeFxRate),
-      "Revenue USD": Number(calcSalesUsd(s, activeFxRate).toFixed(2)),
-      "Costs USD": Number(calcTotalCostUsd(s, activeFxRate).toFixed(2)),
-      "Gross Profit USD": Number(calcGrossProfit(s, activeFxRate).toFixed(2)),
-      "Expenses USD": Number(getReportExpenses(s, activeFxRate).reduce((sum, expense) => sum + Number(expense.amountUsd || 0), 0).toFixed(2)),
-      "Net Profit USD": Number(calcNetProfit(s, activeFxRate).toFixed(2)),
-      "Payables Paid USD": Number(getPaymentSummary(s, activeFxRate).payablePaid.toFixed(2)),
-      "Payables Remaining USD": Number(getPaymentSummary(s, activeFxRate).payableRemaining.toFixed(2)),
-      "Receivables Collected USD": Number(getPaymentSummary(s, activeFxRate).receivablePaid.toFixed(2)),
-      "Receivables Remaining USD": Number(getPaymentSummary(s, activeFxRate).receivableRemaining.toFixed(2)),
+      "Revenue USD": Number(reportFinancials(s).revenue.toFixed(2)),
+      "Costs USD": Number(reportFinancials(s).costs.toFixed(2)),
+      "Gross Profit USD": Number(reportFinancials(s).grossProfit.toFixed(2)),
+      "Expenses USD": Number(reportFinancials(s).expenses.toFixed(2)),
+      "Net Profit USD": Number(reportFinancials(s).netProfit.toFixed(2)),
+      "Payables Paid USD": Number(reportFinancials(s).cashOut.toFixed(2)),
+      "Payables Remaining USD": Number(reportFinancials(s).payableRemaining.toFixed(2)),
+      "Receivables Collected USD": Number(reportFinancials(s).cashIn.toFixed(2)),
+      "Receivables Remaining USD": Number(reportFinancials(s).receivableRemaining.toFixed(2)),
       "FX Rate": Number(getRate(s, activeFxRate).toFixed(4)),
     }));
   }
@@ -975,7 +995,7 @@ export default function App({ authenticatedUser }) {
       ETA: s.eta || "",
       Status: s.status || "",
       Payment: getShipmentPaymentStatus(s, activeFxRate),
-      "Customer Amount USD": Number(calcSalesUsd(s, activeFxRate).toFixed(2)),
+      "Customer Amount USD": Number(reportFinancials(s).revenue.toFixed(2)),
     }));
   }
 
@@ -1038,9 +1058,9 @@ export default function App({ authenticatedUser }) {
         s.line,
         `${s.pol} → ${s.pod}`,
         s.status,
-        money(calcSalesUsd(s, activeFxRate)),
-        money(calcTotalCostUsd(s, activeFxRate)),
-        money(calcNetProfit(s, activeFxRate)),
+        money(reportFinancials(s).revenue),
+        money(reportFinancials(s).costs),
+        money(reportFinancials(s).netProfit),
       ]),
       styles: { fontSize: 8 },
       headStyles: { fontSize: 8 },
@@ -2270,7 +2290,7 @@ function addShipmentFromForm(e) {
     }
 
     const newShipment = ensureCustomerReceiptForStatus(normalizeShipment({
-      id: getNextShipmentId(shipments),
+      id: getNextShipmentId(shipments, bookingForm.entryDate || undefined),
       createdAt: new Date().toISOString(),
       entryDate: bookingForm.entryDate || getLocalTodayDateKey(),
       customer: bookingForm.customer,
@@ -3129,6 +3149,7 @@ function addShipmentFromForm(e) {
     const backupPayload = {
       createdAt: new Date().toISOString(),
       shipments,
+      fiscalYears: { startMonth: fiscal.startMonth, periods: fiscal.periods },
       customers,
       suppliers,
       ports,
@@ -3162,6 +3183,7 @@ function downloadLocalBackup() {
     exportedAt: new Date().toISOString(),
     userEmail: user?.email || "unknown",
     shipments: dedupeShipments(shipments),
+    fiscalYears: { startMonth: fiscal.startMonth, periods: fiscal.periods },
     customers,
     suppliers,
     ports,
@@ -3201,7 +3223,7 @@ function importLocalBackup(event) {
 
       if (!confirm(t("Import this local backup? Current data will be replaced by the backup file."))) return;
 
-      setShipments(dedupeShipments(backupShipments));
+      if (setShipments(dedupeShipments(backupShipments)) === false) return;
       setCustomers(backupCustomers);
       setSuppliers(backupSuppliers.length ? backupSuppliers : defaultSuppliers);
       setPorts(backupPorts.length ? backupPorts : defaultWorldPorts);
@@ -3236,7 +3258,7 @@ function importLocalBackup(event) {
     if (error) { alert(error.message); return; }
     setUser(null);
     setProfile(null);
-    setShipments([]);
+    setShipments([], true);
     setCustomers([]);
     setSuppliers(defaultSuppliers);
     setPorts(defaultWorldPorts);
@@ -3306,12 +3328,13 @@ function importLocalBackup(event) {
 {canSeeFinance && <PresentationSetup ownerId={user.id} customers={customers} suppliers={suppliers} shipments={shipments} rate={activeFxRate} onActivate={setPresentation} />}
           {canEditCore && <button onClick={() => setTab("booking")}>{t("+ New Shipment")}</button>}
         </WorkspaceHeader>
+        <FiscalYearBar fiscal={{ ...fiscal, setYear: changeFiscalSelection }} onSettings={() => setTab("settings")} />
 
-        {tab === "dashboard" && <DashboardScreen totals={totals} taskDashboard={taskDashboard} canSeeFinance={canSeeFinance} notifications={notifications} clearNotifications={clearNotifications} markNotificationRead={markNotificationRead} actionCenter={actionCenter} financialDashboard={financialDashboard} cashPosition={cashPosition} monthlyFinancialDashboard={monthlyFinancialDashboard} financialMonth={financialMonth} setFinancialMonth={setFinancialMonth} dashboardCharts={dashboardCharts} shipments={shipments} activeFxRate={activeFxRate} openShipmentDetails={openShipmentDetails} />}
+        {tab === "dashboard" && <DashboardScreen totals={totals} taskDashboard={taskDashboard} canSeeFinance={canSeeFinance} notifications={notifications} clearNotifications={clearNotifications} markNotificationRead={markNotificationRead} actionCenter={actionCenter} financialDashboard={financialDashboard} cashPosition={cashPosition} monthlyFinancialDashboard={monthlyFinancialDashboard} financialMonth={financialMonth} setFinancialMonth={setFinancialMonth} dashboardCharts={dashboardCharts} shipments={operationalShipments} activeFxRate={activeFxRate} openShipmentDetails={openShipmentDetails} />}
 
         {tab === "details" && selectedShipment && <ShipmentDetailsScreen cancellationProps={{ onCancelShipment: cancelBooking, onReactivateShipment: reactivateBooking, onRefund: refundCancelledBooking }} operationProps={{ onCheckReminders: checkOperationReminders, onReadAlert: readOperationAlert, canEdit: canEditOperation, onTaskSave: saveOperationTask, onGenerate: generateShipmentOperation, onShipmentSave: saveShipmentOperation, onMove: moveOperationTask, onOpenShipment: openShipmentDetails }} selectedShipment={selectedShipment} activeFxRate={activeFxRate} canSeeFinance={canSeeFinance} canEditOperation={canEditOperation} startEditShipment={startEditShipment} setTab={setTab} isEditing={isEditing} saveEditShipment={saveEditShipment} editForm={editForm} customers={customers} updateEdit={updateEdit} canEditCore={canEditCore} suppliers={suppliers} ports={ports} setIsEditing={setIsEditing} createAutoTasksForShipment={createAutoTasksForShipment} toggleTaskStatus={toggleTaskStatus} role={role} deleteTask={deleteTask} saveShipmentDocument={saveShipmentDocument} deleteShipmentDocument={deleteShipmentDocument} toggleShipmentDocumentCustomerDownload={toggleShipmentDocumentCustomerDownload} shareShipmentWithCustomer={shareShipmentWithCustomer} disableShipmentShareLink={disableShipmentShareLink} duplicateShipment={duplicateShipment} addInternalNoteToShipment={addInternalNoteToShipment} />}
 
-{tab === "shipments" && <ShipmentsScreen key={user.id} userId={user.id} resetShipmentFilters={resetShipmentFilters} query={query} setQuery={setQuery} shipmentFilters={shipmentFilters} customers={customers} updateShipmentFilter={updateShipmentFilter} suppliers={suppliers} setLineFilter={setLineFilter} ports={ports} canSeeFinance={canSeeFinance} role={role} filtered={filtered} openShipmentDetails={openShipmentDetails} activeFxRate={activeFxRate} deleteShipment={deleteShipment} bulkUpdateShipments={bulkUpdateShipments} />}
+{tab === "shipments" && <ShipmentsScreen fiscal={fiscal} key={user.id} userId={user.id} resetShipmentFilters={resetShipmentFilters} query={query} setQuery={setQuery} shipmentFilters={shipmentFilters} customers={customers} updateShipmentFilter={updateShipmentFilter} suppliers={suppliers} setLineFilter={setLineFilter} ports={ports} canSeeFinance={canSeeFinance} role={role} filtered={filtered} openShipmentDetails={openShipmentDetails} activeFxRate={activeFxRate} deleteShipment={deleteShipment} bulkUpdateShipments={bulkUpdateShipments} />}
 
         {tab === "booking" && <BookingScreen addShipmentFromForm={addShipmentFromForm} bookingForm={bookingForm} customers={customers} updateBooking={updateBooking} suppliers={suppliers} ports={ports} />}
 
@@ -3323,10 +3346,10 @@ function importLocalBackup(event) {
 
         {tab === "receivables" && canSeeFinance && <ReceivablesScreen canManagePayments={canManagePayments} addReceivableToShipment={addReceivableToShipment} receivableForm={receivableForm} updateReceivable={updateReceivable} shipments={shipments} activeFxRate={activeFxRate} deletePayment={deletePayment} openShipmentDetails={openShipmentDetails} />}
 
-        {tab === "financialManagement" && canSeeFinance && <FinancialManagementScreen onCancelShipment={cancelBooking} onReactivateShipment={reactivateBooking} onRefund={refundCancelledBooking} saveSupplierSettlement={saveSupplierSettlement} cancelSupplierSettlement={cancelSupplierSettlement} updateFinancialPayment={updateFinancialPayment} deletePayment={deletePayment} shipments={shipments} customers={customers} suppliers={suppliers} activeFxRate={activeFxRate} canManagePayments={canManagePayments} saveFinancialInvoice={saveFinancialInvoice} deleteFinancialInvoice={deleteFinancialInvoice} approveFinancialInvoice={approveFinancialInvoice} toggleFinancialClosed={toggleFinancialClosed} addInvoicePayment={addInvoicePayment} addAllocatedInvoicePayment={addAllocatedInvoicePayment} assignInvoicePayment={assignInvoicePayment} />}
+        {tab === "financialManagement" && canSeeFinance && <FinancialManagementScreen fiscal={fiscal} onCancelShipment={cancelBooking} onReactivateShipment={reactivateBooking} onRefund={refundCancelledBooking} saveSupplierSettlement={saveSupplierSettlement} cancelSupplierSettlement={cancelSupplierSettlement} updateFinancialPayment={updateFinancialPayment} deletePayment={deletePayment} shipments={financialRows} customers={customers} suppliers={suppliers} activeFxRate={activeFxRate} canManagePayments={canManagePayments} saveFinancialInvoice={saveFinancialInvoice} deleteFinancialInvoice={deleteFinancialInvoice} approveFinancialInvoice={approveFinancialInvoice} toggleFinancialClosed={toggleFinancialClosed} addInvoicePayment={addInvoicePayment} addAllocatedInvoicePayment={addAllocatedInvoicePayment} assignInvoicePayment={assignInvoicePayment} />}
 
         {tab === "tasks" && <TasksScreen canEditOperation={canEditOperation} checkAndSendReminders={checkAndSendReminders} reminderRunning={reminderRunning} taskFilter={taskFilter} setTaskFilter={setTaskFilter} taskDashboard={taskDashboard} addTaskToShipment={addTaskToShipment} taskForm={taskForm} updateTask={updateTask} shipments={shipments} selectedTaskShipment={selectedTaskShipment} notifications={notifications} clearNotifications={clearNotifications} allTasks={allTasks} toggleTaskStatus={toggleTaskStatus} role={role} deleteTask={deleteTask} />}
-        {tab === "operationCenter" && <OperationCenter onCheckReminders={checkOperationReminders} onReadAlert={readOperationAlert} shipments={shipments} canEdit={canEditOperation} onTaskSave={saveOperationTask} onGenerate={generateShipmentOperation} onShipmentSave={saveShipmentOperation} onMove={moveOperationTask} onOpenShipment={openShipmentDetails} />}
+        {tab === "operationCenter" && <OperationCenter onCheckReminders={checkOperationReminders} onReadAlert={readOperationAlert} shipments={operationalShipments} canEdit={canEditOperation} onTaskSave={saveOperationTask} onGenerate={generateShipmentOperation} onShipmentSave={saveShipmentOperation} onMove={moveOperationTask} onOpenShipment={openShipmentDetails} />}
 
         {tab === "exchange" && canSeeFinance && <ExchangeScreen activeFxRate={activeFxRate} fxSettings={fxSettings} setFxSettings={setFxSettings} updateAutoRate={updateAutoRate} fxLoading={fxLoading} />}
 
@@ -3336,11 +3359,11 @@ function importLocalBackup(event) {
 
         {tab === "ports" && <PortsScreen canEditCore={canEditCore} addPort={addPort} portForm={portForm} updatePort={updatePort} ports={ports} role={role} deletePort={deletePort} />}
 
-        {tab === "reports" && <ReportsScreen shipments={shipments} reportFromDate={reportFromDate} setReportFromDate={setReportFromDate} reportToDate={reportToDate} setReportToDate={setReportToDate} canSeeFinance={canSeeFinance} exportDetailedReportExcel={exportDetailedReportExcel} exportDetailedReportPdf={exportDetailedReportPdf} reportData={reportData} clientReportCustomer={clientReportCustomer} customers={customers} customerStatementOptions={customerStatementOptions} setClientReportCustomer={setClientReportCustomer} customerStatement={customerStatement} supplierReportSupplier={supplierReportSupplier} suppliers={suppliers} setSupplierReportSupplier={setSupplierReportSupplier} supplierStatement={supplierStatement} agingReport={agingReport} partnerStats={partnerStats} exportClientReportExcel={exportClientReportExcel} exportClientReportPdf={exportClientReportPdf} exportSupplierReportExcel={exportSupplierReportExcel} exportSupplierReportPdf={exportSupplierReportPdf} openShipmentDetails={openShipmentDetails} activeFxRate={activeFxRate} />}
+        {tab === "reports" && <ReportsScreen shipments={financialRows} reportFromDate={reportFromDate} setReportFromDate={setReportFromDate} reportToDate={reportToDate} setReportToDate={setReportToDate} canSeeFinance={canSeeFinance} exportDetailedReportExcel={exportDetailedReportExcel} exportDetailedReportPdf={exportDetailedReportPdf} reportData={reportData} clientReportCustomer={clientReportCustomer} customers={customers} customerStatementOptions={customerStatementOptions} setClientReportCustomer={setClientReportCustomer} customerStatement={customerStatement} supplierReportSupplier={supplierReportSupplier} suppliers={suppliers} setSupplierReportSupplier={setSupplierReportSupplier} supplierStatement={supplierStatement} agingReport={agingReport} partnerStats={partnerStats} exportClientReportExcel={exportClientReportExcel} exportClientReportPdf={exportClientReportPdf} exportSupplierReportExcel={exportSupplierReportExcel} exportSupplierReportPdf={exportSupplierReportPdf} openShipmentDetails={openShipmentDetails} activeFxRate={activeFxRate} />}
 
         {tab === "audit" && role === "admin" && <AuditLogScreen shipments={shipments} openShipmentDetails={openShipmentDetails} />}
 
-        {tab === "settings" && role === "admin" && <SettingsScreen appSettings={appSettings} updateSettings={updateSettings} createBackup={createBackup} downloadLocalBackup={downloadLocalBackup} importLocalBackup={importLocalBackup} />}
+        {tab === "settings" && role === "admin" && <SettingsScreen fiscal={fiscal} shipments={shipments} activeFxRate={activeFxRate} appSettings={appSettings} updateSettings={updateSettings} createBackup={createBackup} downloadLocalBackup={downloadLocalBackup} importLocalBackup={importLocalBackup} />}
 
         {tab === "api" && <ApiScreen shipments={shipments} canEditOperation={canEditOperation} subscribeShipmentTracking={subscribeShipmentTracking} refreshTrackingUpdates={refreshTrackingUpdates} />}
 

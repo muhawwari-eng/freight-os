@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import React, { act } from "react";
+import { JSDOM } from "jsdom";
+import { createServer } from "vite";
+import { currentOperationalDate } from "../src/utils/fiscalYears.js";
+
+test("compact filters, archive scope, closing review and new-year collection share the same local records", async () => {
+  const dom = new JSDOM('<div id="root" data-preview="mobile"></div>', { url: "http://localhost/" });
+  globalThis.window = dom.window; globalThis.document = dom.window.document; globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} }); window.scrollTo = () => {};
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true; }; window.HTMLDialogElement.prototype.close = function () { this.open = false; };
+  const { createRoot } = await import("react-dom/client"); const root = createRoot(document.getElementById("root"));
+  const server = await createServer({ cacheDir: "node_modules/.vite-test-fiscal-ui", server: { middlewareMode: true, ws: false }, optimizeDeps: { noDiscovery: true, include: [] } });
+  try {
+    const { WorkspacePreview } = await server.ssrLoadModule("/src/workspacePreview.jsx");
+    const button = (text) => [...document.querySelectorAll("button")].find((element) => element.textContent.trim() === text);
+    const click = async (text) => { assert.ok(button(text), text); await act(async () => button(text).click()); };
+    const select = async (element, value) => { assert.ok(element); await act(async () => { element.value = value; element.dispatchEvent(new window.Event("change", { bubbles: true })); }); };
+    const previous = String(Number(currentOperationalDate().slice(0,4)) - 1);
+    await act(async () => root.render(React.createElement(WorkspacePreview, { user: { email: "demo@fsc.local" } })));
+    await click("Shipments");
+    assert.equal(document.getElementById("shipment-advanced-filters").hidden, true);
+    await click("Filters"); assert.equal(document.getElementById("shipment-advanced-filters").hidden, false);
+    await click("Filters");
+    await select(document.querySelector('[aria-label="File Archive"]'), "archive");
+    assert.ok(document.querySelector("tbody").textContent.includes(`SHP-${previous}-014`));
+    assert.ok(!document.querySelector("tbody").textContent.includes(`SHP-${previous}-015`));
+    await act(async () => document.querySelector('[aria-label="Financial Years & Archive"]').click());
+    await select(document.querySelector('[aria-label="Year To Review"]'), previous);
+    await click("Review Year Closing");
+    const reason = document.querySelector(".fiscalCloseReview textarea");
+    await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,"value").set.call(reason,"Reviewed locally"); reason.dispatchEvent(new window.Event("input", { bubbles: true })); });
+    await act(async () => document.querySelector(".fiscalCloseReview").dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })));
+    assert.ok(button("Review Reopening")); assert.ok(button("Download Closing Snapshot"));
+    await click("Financial Management");
+    const oldFile = [...document.querySelectorAll(".financeFileItem")].find((element) => element.textContent.includes(`SHP-${previous}-015`));
+    assert.ok(oldFile); await act(async () => oldFile.click());
+    const ledgerEdit = document.querySelector(".financeLedger button"); assert.ok(ledgerEdit.disabled);
+    await click("Collect");
+    const payment = document.querySelector(".financeForm"); assert.ok(payment);
+    assert.equal(payment.querySelector('input[type="date"]').value, currentOperationalDate());
+    await act(async () => payment.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })));
+    assert.equal(document.querySelector(".financeDrawer"), null);
+    assert.ok(document.querySelector(".financeFileWorkspace").textContent.includes("$0.00"));
+    await click("Reports");
+    const account = [...document.querySelectorAll("select")].find((element) => [...element.options].some((option) => option.value === "demo trading"));
+    await select(account, "demo trading");
+    assert.ok(document.querySelector(".reportsWorkspace").textContent.includes("Opening Balance"));
+  } finally { await act(async () => root.unmount()); await server.close(); dom.window.close(); delete globalThis.window; delete globalThis.document; delete globalThis.IS_REACT_ACT_ENVIRONMENT; }
+});

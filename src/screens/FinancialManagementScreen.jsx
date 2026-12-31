@@ -5,6 +5,7 @@ import { SupplierSettlement } from "./SupplierSettlement";
 import { FormField } from "../components/freightComponents";
 import { ShipmentCancellation } from "../components/ShipmentCancellation";
 import { isShipmentCancelled } from "../utils/shipmentStatus";
+import { financialFilesForYear } from "../utils/fiscalYears";
 import { emptyFinancialInvoiceForm, emptyFinancialPaymentForm, getLocalTodayDateKey } from "../data/defaults";
 import { generateInvoicePdf, generateProfitReportPdf, generateReceiptPdf } from "../services/pdf";
 import { getNextFinancialInvoiceNumber, isAirShipment, getPayments, getPaymentPartySplits, getShipmentFinancialLedger, getShipmentPaymentStatus, paymentAmountUsd } from "../utils/freight";
@@ -28,9 +29,10 @@ function FinanceDrawer({ title, children, onClose }) {
   </dialog>;
 }
 
-function PaymentRecords({ shipment, activeFxRate, canManagePayments, onSave, onDelete }) {
+function PaymentRecords({ fiscal, shipment, activeFxRate, canManagePayments, onSave, onDelete }) {
   const [draft, setDraft] = useState(null);
   const payments = getPayments(shipment);
+  const yearLocked = (payment) => (fiscal?.periods || []).some((period) => period.closed && payment.paidDate >= period.from && payment.paidDate <= period.to);
   const update = (field, value) => setDraft((previous) => ({ ...previous, [field]: value }));
   return (
     <div className="financeLedger">
@@ -42,8 +44,8 @@ function PaymentRecords({ shipment, activeFxRate, canManagePayments, onSave, onD
           <td data-label={t("Amount")} data-field="amount">{money(payment.amount, payment.currency || "USD")}</td><td data-label={t("USD")} data-field="usd">{money(paymentAmountUsd(payment, shipment, activeFxRate))}</td>
           <td data-label={t("Action")} data-field="action"><div className="actions">
             {payment.cancellationRefund && <span className="badge">{t("Refund")}</span>}
-            {canManagePayments && <><button type="button" className="ghostBtn" disabled={shipment.financialClosed || isShipmentCancelled(shipment) || payment.cancellationRefund} onClick={() => setDraft({ ...payment, fxRate: payment.fxRate || activeFxRate })}>{t("Edit")}</button>
-              <button type="button" className="dangerBtn" disabled={shipment.financialClosed || isShipmentCancelled(shipment) || payment.cancellationRefund} onClick={() => onDelete(shipment.id, payment.id)}>{t("Delete")}</button></>}
+            {canManagePayments && <><button type="button" className="ghostBtn" disabled={shipment.financialClosed || isShipmentCancelled(shipment) || payment.cancellationRefund || yearLocked(payment)} onClick={() => setDraft({ ...payment, fxRate: payment.fxRate || activeFxRate })}>{t("Edit")}</button>
+              <button type="button" className="dangerBtn" disabled={shipment.financialClosed || isShipmentCancelled(shipment) || payment.cancellationRefund || yearLocked(payment)} onClick={() => onDelete(shipment.id, payment.id)}>{t("Delete")}</button></>}
             {payment.purchaseType === "Customer Receipt" && !payment.cancellationRefund && <button type="button" className="ghostBtn" onClick={() => generateReceiptPdf(shipment, payment, activeFxRate)}>{t("Receipt")}</button>}
           </div></td>
         </tr>)}
@@ -82,7 +84,7 @@ function shipmentMonth(shipment) {
   return String(shipment.entryDate || shipment.etd || shipment.eta || "").slice(0, 7);
 }
 
-function InvoiceTable({ title, rows, canManagePayments, onEdit, onDelete, onApprove, onReceipt, onPay, locked }) {
+function InvoiceTable({ title, rows, canManagePayments, onEdit, onDelete, onApprove, onReceipt, onPay, locked, dateLocked = () => false }) {
   const hasActions = canManagePayments || Boolean(onReceipt) || rows.some((row) => row.attachmentDataUrl);
 
   return (
@@ -128,14 +130,14 @@ function InvoiceTable({ title, rows, canManagePayments, onEdit, onDelete, onAppr
                 {hasActions && (
                   <td data-label={t("Action")} data-field="action">
                     <div className="actions">
-                      {canManagePayments && <><button className="ghostBtn" type="button" disabled={locked} onClick={() => onEdit(row)}>{t("Edit")}</button><button className="ghostBtn" type="button" disabled={locked || row.remainingUsd <= 0.01} onClick={() => onPay(row)}>{row.invoiceType === "Sale" ? t("Collect") : t("Pay")}</button></>}
+                      {canManagePayments && <><button className="ghostBtn" type="button" disabled={locked || dateLocked(row)} onClick={() => onEdit(row)}>{t("Edit")}</button><button className="ghostBtn" type="button" disabled={locked || row.remainingUsd <= 0.01} onClick={() => onPay(row)}>{row.invoiceType === "Sale" ? t("Collect") : t("Pay")}</button></>}
                       {row.attachmentDataUrl && <a className="ghostBtn" href={row.attachmentDataUrl} download={row.attachmentName || "invoice-attachment"} onClick={(event) => event.stopPropagation()}>{t("File")}</a>}
                       {onReceipt && row.invoiceType === "Sale" && row.payments.filter((payment) => !payment.cancellationRefund).map((payment) => (
                         <button className="ghostBtn" type="button" key={payment.id} onClick={() => onReceipt?.(payment)}>{t("Receipt")}</button>
                       ))}
-                      {canManagePayments && row.approvalStatus === "Pending" && <button className="saveBtn" type="button" disabled={locked} onClick={() => onApprove(row.id)}>{t("Approve")}</button>}
+                      {canManagePayments && row.approvalStatus === "Pending" && <button className="saveBtn" type="button" disabled={locked || dateLocked(row)} onClick={() => onApprove(row.id)}>{t("Approve")}</button>}
                       {canManagePayments && !row.autoGenerated && (
-                        <button className="dangerBtn" type="button" disabled={locked} onClick={() => onDelete(row.id)}>{t("Delete")}</button>
+                        <button className="dangerBtn" type="button" disabled={locked || dateLocked(row)} onClick={() => onDelete(row.id)}>{t("Delete")}</button>
                       )}
                     </div>
                   </td>
@@ -152,10 +154,11 @@ function InvoiceTable({ title, rows, canManagePayments, onEdit, onDelete, onAppr
   );
 }
 
-export function FinancialManagementScreen({ onCancelShipment, onReactivateShipment, onRefund, hideSales = false, saveSupplierSettlement, cancelSupplierSettlement, updateFinancialPayment, deletePayment, shipments, customers, suppliers, activeFxRate, canManagePayments, saveFinancialInvoice, deleteFinancialInvoice, approveFinancialInvoice, toggleFinancialClosed, addInvoicePayment, addAllocatedInvoicePayment, assignInvoicePayment }) {
+export function FinancialManagementScreen({ fiscal, onCancelShipment, onReactivateShipment, onRefund, hideSales = false, saveSupplierSettlement, cancelSupplierSettlement, updateFinancialPayment, deletePayment, shipments, customers, suppliers, activeFxRate, canManagePayments, saveFinancialInvoice, deleteFinancialInvoice, approveFinancialInvoice, toggleFinancialClosed, addInvoicePayment, addAllocatedInvoicePayment, assignInvoicePayment }) {
   const smallScreen = useSmallScreen();
   const filePicker = useRef(null);
   const [selectedShipmentId, setSelectedShipmentId] = useState("");
+  const [fileScope, setFileScope] = useState("workspace");
   const [shipmentPickerFilters, setShipmentPickerFilters] = useState({ query: "", month: "", status: "all", customer: "all", paymentStatus: "all" });
   const [invoiceForm, setInvoiceForm] = useState(() => newInvoiceForm(activeFxRate));
   const [editingInvoiceId, setEditingInvoiceId] = useState(null);
@@ -173,10 +176,10 @@ export function FinancialManagementScreen({ onCancelShipment, onReactivateShipme
   const ledgers = useMemo(() => new Map(shipments.map((item) => [item.id, getShipmentFinancialLedger(item, activeFxRate)])), [shipments, activeFxRate]);
 
   const sortedShipmentOptions = useMemo(() => {
-    return [...shipments].sort((left, right) => {
+    return (fiscal ? financialFilesForYear(shipments, activeFxRate, fiscal.year, fiscal.startMonth, fileScope) : [...shipments]).sort((left, right) => {
       return String(right.id || "").localeCompare(String(left.id || ""), undefined, { numeric: true, sensitivity: "base" });
     });
-  }, [shipments]);
+  }, [shipments, fiscal, activeFxRate, fileScope]);
   const customerOptions = useMemo(() => {
     return [...new Set(shipments.map((item) => item.customer).filter(Boolean))].sort((left, right) => String(left).localeCompare(String(right), undefined, { sensitivity: "base" }));
   }, [shipments]);
@@ -199,11 +202,12 @@ export function FinancialManagementScreen({ onCancelShipment, onReactivateShipme
       return matchesText && matchesMonth && matchesStatus && matchesCustomer && matchesPayment;
     });
   }, [activeFxRate, hideSales, ledgers, shipmentPickerFilters, sortedShipmentOptions]);
-  const shipmentId = selectedShipmentId || sortedShipmentOptions[0]?.id || "";
+  const shipmentId = sortedShipmentOptions.some((item) => item.id === selectedShipmentId) ? selectedShipmentId : sortedShipmentOptions[0]?.id || "";
   const shipment = shipments.find((item) => item.id === shipmentId);
   const ledger = shipment ? ledgers.get(shipment.id) : null;
   const isClosed = Boolean(shipment?.financialClosed);
   const cancelled = isShipmentCancelled(shipment);
+  const dateLocked = (row) => (fiscal?.periods || []).some((period) => period.closed && (row.invoiceDate || shipment?.entryDate) >= period.from && (row.invoiceDate || shipment?.entryDate) <= period.to);
   const invoiceNumber = editingInvoiceId
     ? invoiceForm.invoiceNo
     : shipment ? getNextFinancialInvoiceNumber(shipment, invoiceForm.invoiceType) : "";
@@ -414,6 +418,7 @@ export function FinancialManagementScreen({ onCancelShipment, onReactivateShipme
       <div className="financeWorkbench"><aside className="financeShipmentPicker">
         <details ref={filePicker} className="financeFileDisclosure" open={!smallScreen || undefined}><summary><b>{shipment?.id || t("Choose Shipment")}</b><span>{t("Change File / Search")}</span></summary>
         <div className="financePickerFilters">
+          {fiscal && <label>{t("File Archive")}<select value={fileScope} onChange={(event) => { setFileScope(event.target.value); setSelectedShipmentId(""); }}><option value="workspace">{t("Current Year & Outstanding Files")}</option><option value="archive">{t("Previous Years Archive")}</option></select></label>}
           <FormField label={t("Search File")}><input value={shipmentPickerFilters.query} onChange={(event) => updateShipmentPickerFilter("query", event.target.value)} placeholder={t("Shipment, customer, booking, route...")} /></FormField>
           <FormField label={t("Entry Month")}><input type="month" value={shipmentPickerFilters.month} onChange={(event) => updateShipmentPickerFilter("month", event.target.value)} /></FormField>
           <FormField label={t("Customer")}>
@@ -478,7 +483,7 @@ export function FinancialManagementScreen({ onCancelShipment, onReactivateShipme
             {!hideSales && <><div className="financeMetric"><small>{t("Customer Receivable")}</small><b>{money(ledger.salesRemaining)}</b></div><div className="financeMetric"><small>{t("Supplier Payable")}</small><b>{money(ledger.purchasesRemaining)}</b></div></>}
           </div>
 
-          {(cancelled || onCancelShipment) && <ShipmentCancellation key={shipment.id} shipment={shipment} rate={activeFxRate} hideSales={hideSales} canManage={canManagePayments && Boolean(onCancelShipment)} onCancelShipment={onCancelShipment} onReactivateShipment={onReactivateShipment} onRefund={onRefund} />}
+          {(cancelled || onCancelShipment) && <ShipmentCancellation key={"cancellation-" + shipment.id} shipment={shipment} rate={activeFxRate} hideSales={hideSales} canManage={canManagePayments && Boolean(onCancelShipment)} onCancelShipment={onCancelShipment} onReactivateShipment={onReactivateShipment} onRefund={onRefund} />}
           {cancelled && ledger.voidedRows.some((row) => !hideSales || row.invoiceType === "Purchase") && <details className="voidedInvoices"><summary>{t("Voided Invoices")} ({ledger.voidedRows.filter((row) => !hideSales || row.invoiceType === "Purchase").length})</summary><InvoiceTable title={t("Voided Invoices")} rows={ledger.voidedRows.filter((row) => !hideSales || row.invoiceType === "Purchase")} canManagePayments={false} locked /></details>}
 
           {canManagePayments && drawer === "close" && <FinanceDrawer title={isClosed ? t("Reopen Financial File") : t("Close Financial File")} onClose={() => setDrawer("")}>
@@ -503,8 +508,8 @@ export function FinancialManagementScreen({ onCancelShipment, onReactivateShipme
           </nav>
           {!hideSales && fileTab === "history" && <section className="financeHistory"><h3>{t("File Activity")}</h3>{(shipment.timeline || []).map((event) => <div key={event.id}><b>{event.title}</b><p>{event.note}</p><small>{event.user} / {event.date ? new Date(event.date).toLocaleString() : ""}</small></div>)}{!(shipment.timeline || []).length && <p>{t("No activity recorded.")}</p>}</section>}
 
-          {!hideSales && fileTab === "sale" && <InvoiceTable locked={isClosed} onPay={(invoice) => { selectPaymentInvoice(invoice.id); setDrawer("payment"); }} title={t("Sales Invoices")} rows={ledger.saleRows} canManagePayments={canManagePayments} onEdit={startEditInvoice} onDelete={(id) => deleteFinancialInvoice(shipment.id, id)} onApprove={(id) => approveFinancialInvoice(shipment.id, id)} onReceipt={(payment) => generateReceiptPdf(shipment, payment, activeFxRate)} />}
-          {fileTab === "purchase" && <InvoiceTable locked={isClosed} onPay={(invoice) => { selectPaymentInvoice(invoice.id); setDrawer("payment"); }} title={t("Purchase Invoices")} rows={ledger.purchaseRows} canManagePayments={canManagePayments} onEdit={startEditInvoice} onDelete={(id) => deleteFinancialInvoice(shipment.id, id)} onApprove={(id) => approveFinancialInvoice(shipment.id, id)} />}
+          {!hideSales && fileTab === "sale" && <InvoiceTable dateLocked={dateLocked} locked={isClosed} onPay={(invoice) => { selectPaymentInvoice(invoice.id); setDrawer("payment"); }} title={t("Sales Invoices")} rows={ledger.saleRows} canManagePayments={canManagePayments} onEdit={startEditInvoice} onDelete={(id) => deleteFinancialInvoice(shipment.id, id)} onApprove={(id) => approveFinancialInvoice(shipment.id, id)} onReceipt={(payment) => generateReceiptPdf(shipment, payment, activeFxRate)} />}
+          {fileTab === "purchase" && <InvoiceTable dateLocked={dateLocked} locked={isClosed} onPay={(invoice) => { selectPaymentInvoice(invoice.id); setDrawer("payment"); }} title={t("Purchase Invoices")} rows={ledger.purchaseRows} canManagePayments={canManagePayments} onEdit={startEditInvoice} onDelete={(id) => deleteFinancialInvoice(shipment.id, id)} onApprove={(id) => approveFinancialInvoice(shipment.id, id)} />}
           {hideSales && fileTab === "payments" && <div className="financeLedger">
             <h3>{t("Supplier Payments")}</h3>
             <div className="tableWrap"><table>
@@ -515,7 +520,7 @@ export function FinancialManagementScreen({ onCancelShipment, onReactivateShipme
               </tr>))}</tbody>
             </table></div>
           </div>}
-          {!hideSales && fileTab === "payments" && <PaymentRecords key={shipment.id} shipment={shipment} activeFxRate={activeFxRate} canManagePayments={canManagePayments} onSave={updateFinancialPayment} onDelete={deletePayment} />}
+          {!hideSales && fileTab === "payments" && <PaymentRecords fiscal={fiscal} key={shipment.id} shipment={shipment} activeFxRate={activeFxRate} canManagePayments={canManagePayments} onSave={updateFinancialPayment} onDelete={deletePayment} />}
 
           {!hideSales && fileTab === "payments" && ledger.unallocatedPayments.length > 0 && (
             <div className="financeLedger">

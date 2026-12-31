@@ -20,9 +20,11 @@ const shipments = [
   ] },
 ];
 
-export function ReportsPreview({ shipments: providedFiles, openShipmentDetails }) {
-  const [from, setFrom] = useState(providedFiles ? "" : "2026-12-01");
-  const [to, setTo] = useState(providedFiles ? "" : "2026-12-31");
+export function ReportsPreview({ fiscal, shipments: providedFiles, openShipmentDetails }) {
+  const [fromValue, setFrom] = useState(providedFiles ? null : "2026-12-01");
+  const [toValue, setTo] = useState(providedFiles ? null : "2026-12-31");
+  const from = fromValue ?? fiscal?.range.from ?? "";
+  const to = toValue ?? fiscal?.range.to ?? "";
   const [file, setFile] = useState(null);
   return <main style={{ maxWidth: 1500, padding: 20, margin: "auto" }}>
     <p className="badge">Local Demo / No live data</p>

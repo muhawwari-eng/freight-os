@@ -19,7 +19,7 @@ function initialFiles() {
     ], payments: [{ id: "payment-" + index, invoiceId: "sale-" + index, purchaseType: "Customer Receipt", company: customers[index % 2].name, amount: 500, currency: "USD", fxRate: 1, paidDate: "2026-12-02" }], timeline: [], tasks: [],
   }));
 }
-export function FinancePreview({ shipments: providedFiles, onChange }) {
+export function FinancePreview({ fiscal, shipments: providedFiles, onChange }) {
   const [localFiles, setLocalFiles] = useState(initialFiles);
   const shipments = providedFiles || localFiles;
   const setShipments = onChange || setLocalFiles;
@@ -29,7 +29,7 @@ export function FinancePreview({ shipments: providedFiles, onChange }) {
   const lifecycle = (id, transform) => { const updated = transform(shipments.find((shipment) => shipment.id === id)); change(id, () => updated); return true; };
   return <main className="financePreviewShell">
     <div className="financePreviewBar"><span className="badge">{t("Local demo / No live data")}</span><select aria-label="Preview permissions" value={mode} onChange={(event) => setMode(event.target.value)}><option value="owner">{t("Owner")}</option><option value="viewer">{t("Read-only")}</option><option value="supplier">{t("Supplier Presentation")}</option></select></div>
-    <FinancialManagementScreen key={mode} shipments={shipments} customers={customers} suppliers={suppliers} activeFxRate={40} canManagePayments={mode === "owner"} hideSales={mode === "supplier"}
+    <FinancialManagementScreen fiscal={fiscal} key={mode} shipments={shipments} customers={customers} suppliers={suppliers} activeFxRate={40} canManagePayments={mode === "owner"} hideSales={mode === "supplier"}
       onCancelShipment={(id, draft) => lifecycle(id, (shipment) => cancelShipment(shipment, draft, "demo@fsc.local", 40))}
       onReactivateShipment={(id, reason) => lifecycle(id, (shipment) => reactivateShipment(shipment, reason, "demo@fsc.local"))}
       onRefund={(id, draft) => lifecycle(id, (shipment) => recordCancellationRefund(shipment, draft, "demo@fsc.local", 40))}

@@ -1,5 +1,10 @@
 import { supabase } from "../supabase";
 
+const shipmentBaselines = new Map();
+export function rememberShipmentBaseline(ownerId, rows) {
+  shipmentBaselines.set(ownerId, Object.fromEntries(rows.map((row) => [row.item_id, structuredClone(row.data)])));
+}
+
 export const ownedTables = {
   shipments: "freight_shipments_owned",
   customers: "freight_customers_owned",
@@ -32,6 +37,27 @@ export async function saveOwnedRows(tableName, ownerId, rows, fallbackPrefix, op
   });
 
   const cleanRows = Array.from(byId.values());
+
+  if (tableName === ownedTables.shipments) {
+    const baseline = shipmentBaselines.get(ownerId) || {};
+    const keep = new Set(cleanRows.map((row) => row.item_id));
+    const removed = Object.keys(baseline).filter((id) => !keep.has(id));
+    const { error } = await supabase.rpc("fsc_save_shipments", { p_rows: cleanRows.map(({ item_id, data }) => ({ item_id, data })), p_deleted_ids: removed, p_expected: baseline });
+    if (!error) { rememberShipmentBaseline(ownerId, cleanRows); return; }
+    if (!["PGRST202", "42883"].includes(error.code)) throw error;
+    // Before the optional fiscal migration, save first and only then remove omitted IDs.
+    if (!cleanRows.length && !options.allowEmptyReplace) return;
+    if (cleanRows.length) {
+      const { error: writeError } = await supabase.from(tableName).upsert(cleanRows, { onConflict: "owner_id,item_id" });
+      if (writeError) throw writeError;
+    }
+    if (removed.length) {
+      const { error: removeError } = await supabase.from(tableName).delete().eq("owner_id", ownerId).in("item_id", removed);
+      if (removeError) throw removeError;
+    }
+    rememberShipmentBaseline(ownerId, cleanRows);
+    return;
+  }
 
   if (cleanRows.length === 0 && !options.allowEmptyReplace) {
     const { count, error: countError } = await supabase

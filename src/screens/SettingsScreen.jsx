@@ -1,7 +1,8 @@
 import { t } from "../i18n/index.js";
 import { FormField } from "../components/freightComponents";
+import { FiscalYearSettings } from "./FiscalYearSettings";
 
-export function SettingsScreen({ appSettings, updateSettings, createBackup, downloadLocalBackup, importLocalBackup }) {
+export function SettingsScreen({ fiscal, shipments, activeFxRate, appSettings, updateSettings, createBackup, downloadLocalBackup, importLocalBackup }) {
   return (
           <section className="panel">
             <div className="panelHead">
@@ -11,6 +12,7 @@ export function SettingsScreen({ appSettings, updateSettings, createBackup, down
               </div>
               <span className="badge">{t("Admin only")}</span>
             </div>
+            {fiscal && <FiscalYearSettings fiscal={fiscal} shipments={shipments} rate={activeFxRate} />}
             <div className="formGrid">
               <FormField label={t("Operation Email")}>
                 <input

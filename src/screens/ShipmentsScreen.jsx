@@ -1,5 +1,7 @@
 import { t } from "../i18n/index.js";
 import { useMemo, useState } from "react";
+import { CalendarDays, Columns3, Filter, LayoutList, TableProperties, X } from "lucide-react";
+import { fiscalShipmentView, shipmentFiscalGroup } from "../utils/fiscalYears";
 import { useSmallScreen } from "../utils/responsive";
 import { isShipmentCancelled } from "../utils/shipmentStatus";
 import { moveShipmentColumn, normalizeShipmentColumns, shipmentColumns } from "../utils/shipmentColumns";
@@ -30,12 +32,16 @@ function getSortValue(shipment, key, activeFxRate) {
   return shipment[key] || "";
 }
 
-export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery, shipmentFilters, customers, updateShipmentFilter, suppliers, setLineFilter, ports, canSeeFinance, role, filtered, openShipmentDetails, activeFxRate, deleteShipment, bulkUpdateShipments }) {
+export function ShipmentsScreen({ fiscal, userId, resetShipmentFilters, query, setQuery, shipmentFilters, customers, updateShipmentFilter, suppliers, setLineFilter, ports, canSeeFinance, role, filtered, openShipmentDetails, activeFxRate, deleteShipment, bulkUpdateShipments }) {
   const [sortConfig, setSortConfig] = useState({ key: "entryDate", direction: "desc" });
   const [viewMode, setViewMode] = useState("auto");
   const smallScreen = useSmallScreen();
   const effectiveViewMode = viewMode === "auto" ? smallScreen ? "mobile" : "table" : viewMode;
   const [savedView, setSavedView] = useState("all");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [fileScope, setFileScope] = useState("workspace");
+  const filterLabels = { customer: "Customer", line: "Company / Line", pol: "POL", pod: "POD", entryMonth: "Entry Month", status: "Status", cargoType: "Cargo Type", paymentStatus: "Payment" };
+  const activeFilters = Object.entries(shipmentFilters).filter(([, value]) => value && value !== "all");
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkStatus, setBulkStatus] = useState("Booked");
   const storageKey = "freight_shipment_columns_v1_" + (userId || "local");
@@ -56,6 +62,7 @@ export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery,
   }
 
   function renderColumn(shipment, key) {
+    if (key === "id") return <><b>{shipment.id}</b>{fiscal && shipmentFiscalGroup(shipment, fiscal.year, fiscal.startMonth) === "carried" && <small className="carriedFileTag">{t("Open From Previous Year")}</small>}</>;
     if (key === "health") return renderHealth(shipment);
     if (key === "cargoType") return <span className={`typeBadge ${(shipment.cargoType || "FCL").toLowerCase()}`}>{shipment.cargoType || t("FCL")}</span>;
     if (key === "containers") return <>{getShipmentLoadDescription(shipment)}<br /><small>{getShipmentBillableQty(shipment)} {getShipmentUnitLabel(shipment)}</small></>;
@@ -75,7 +82,8 @@ export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery,
   }
 
   const viewFilteredShipments = useMemo(() => {
-    return filtered.filter((shipment) => {
+    const scoped = fiscal ? fiscalShipmentView(filtered, fiscal.year, fiscal.startMonth, fileScope) : filtered;
+    return scoped.filter((shipment) => {
       if (savedView === "all") return true;
       if (savedView === "active") return !isShipmentCancelled(shipment) && shipment.status !== "Completed";
       if (savedView === "cancelled") return isShipmentCancelled(shipment);
@@ -89,7 +97,7 @@ export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery,
       if (savedView === "missingDocs") return !isShipmentCancelled(shipment) && getMissingDocumentTypes(shipment).length > 0;
       return true;
     });
-  }, [activeFxRate, filtered, savedView]);
+  }, [activeFxRate, filtered, savedView, fiscal, fileScope]);
 
   const sortedShipments = useMemo(() => {
     const direction = sortConfig.direction === "asc" ? 1 : -1;
@@ -165,8 +173,12 @@ export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery,
               </ol>
               {columnSaveError && <p role="alert">{columnSaveError}</p>}
             </section>}
-            <details className="mobileFilterDisclosure" open={!smallScreen || undefined}><summary>{t("Search & Filters")}</summary><div className="filtersGrid">
-              <FormField label={t("Search")}><input placeholder={t("Shipment, customer, vessel...")} value={query} onChange={(e) => setQuery(e.target.value)} /></FormField>
+            <div className="shipmentSearchToolbar"><input aria-label={t("Search shipments")} placeholder={t("Shipment, customer, vessel...")} value={query} onChange={(event) => setQuery(event.target.value)} />
+              <button type="button" className="ghostBtn" aria-expanded={filtersOpen} aria-controls="shipment-advanced-filters" onClick={() => setFiltersOpen((value) => !value)}><Filter size={16} />{t("Filters")}{activeFilters.length > 0 && <span className="badge">{activeFilters.length}</span>}</button>
+              <span className="shipmentResultCount">{sortedShipments.length} {t("files")}</span>
+            </div>
+            {activeFilters.length > 0 && <div className="activeFilterChips">{activeFilters.map(([key, value]) => <button key={key} type="button" className="ghostBtn" aria-label={t("Remove Filter") + ": " + t(filterLabels[key])} onClick={() => { updateShipmentFilter(key, key === "entryMonth" ? "" : "all"); if (key === "line") setLineFilter("all"); }}><span>{t(filterLabels[key])}: {t(value)}</span><X size={13} /></button>)}</div>}
+            <div id="shipment-advanced-filters" hidden={!filtersOpen}><div className="filtersGrid">
               <FormField label={t("Customer")}><CustomerSelect value={shipmentFilters.customer} customers={[{ id: "all", name: "all" }, ...customers]} onChange={(value) => updateShipmentFilter("customer", value)} /></FormField>
               <FormField label={t("Company / Line")}><select value={shipmentFilters.line} onChange={(e) => { updateShipmentFilter("line", e.target.value); setLineFilter(e.target.value); }}><option value="all">{t("All Lines")}</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.name}>{supplier.name}</option>)}</select></FormField>
               <FormField label={t("POL")}><PortSelect value={shipmentFilters.pol} ports={[{ code: "all", name: "All Ports", country: "" }, ...ports]} onChange={(value) => updateShipmentFilter("pol", value)} /></FormField>
@@ -177,18 +189,15 @@ export function ShipmentsScreen({ userId, resetShipmentFilters, query, setQuery,
               <FormField label={t("Payment")}><select value={shipmentFilters.paymentStatus} onChange={(e) => updateShipmentFilter("paymentStatus", e.target.value)}><option value="all">{t("All Payments")}</option><option value="Unpaid">{t("Unpaid")}</option><option value="Partially Paid">{t("Partially Paid")}</option><option value="Fully Paid">{t("Fully Paid")}</option></select></FormField>
             </div>
 
-            </details>
+            </div>
             <div className="workspaceBar">
               <div className="segmented">
-                {["table", "kanban", "calendar", "mobile"].map((mode) => (
-                  <button key={mode} className={effectiveViewMode === mode ? "active" : ""} type="button" onClick={() => setViewMode(mode)}>{t(mode)}</button>
+                {[["table", TableProperties], ["kanban", Columns3], ["calendar", CalendarDays], ["mobile", LayoutList]].map(([mode, Icon]) => (
+                  <button key={mode} className={effectiveViewMode === mode ? "active" : ""} aria-label={t(mode)} title={t(mode)} aria-pressed={effectiveViewMode === mode} type="button" onClick={() => setViewMode(mode)}><Icon size={17} /></button>
                 ))}
               </div>
-              <div className="savedViews">
-                {savedViews.map(([key, label]) => (
-                  <button key={key} className={savedView === key ? "active" : ""} type="button" onClick={() => setSavedView(key)}>{t(label)}</button>
-                ))}
-              </div>
+              {fiscal && <select aria-label={t("File Archive")} value={fileScope} onChange={(event) => setFileScope(event.target.value)}><option value="workspace">{t("Current Year & Open Files")}</option><option value="carried">{t("Open From Previous Years")}</option><option value="archive">{t("Previous Years Archive")}</option></select>}
+              <select aria-label={t("Shipment View")} value={savedView} onChange={(event) => setSavedView(event.target.value)}>{savedViews.map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}</select>
               {role === "admin" && selectedIds.length > 0 && (
                 <div className="bulkActions">
                   <select value={bulkStatus} onChange={(event) => setBulkStatus(event.target.value)}>

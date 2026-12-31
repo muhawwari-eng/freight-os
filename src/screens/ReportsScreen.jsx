@@ -1,7 +1,8 @@
 import { t } from "../i18n/index.js";
 import { useMemo, useState } from "react";
+import { periodFinancials } from "../utils/fiscalYears";
 import { Card, CustomerSelect, FormField, SupplierSelect } from "../components/freightComponents";
-import { calcNetProfit, calcSalesUsd, calcTotalCostUsd, getDateRangeLabel, getPayments, getShipmentFinancialLedger, getShipmentPaymentStatus, getShipmentReportDate, isDateInRange, money, paymentAmountUsd } from "../utils/freight";
+import { getDateRangeLabel, getPayments, getShipmentFinancialLedger, getShipmentPaymentStatus, getShipmentReportDate, isDateInRange, money, paymentAmountUsd } from "../utils/freight";
 
 function ReportTable({ columns, rows, emptyText, onRowClick }) {
   return (
@@ -131,9 +132,9 @@ export function ReportsScreen({ hideStatements = false, shipments, reportFromDat
 
   const profitColumns = [
     ...shipmentColumns.slice(0, 5),
-    { key: "revenue", label: "Sales", render: ({ shipment }) => money(calcSalesUsd(shipment, activeFxRate)) },
-    { key: "costs", label: "Cost", render: ({ shipment }) => money(calcTotalCostUsd(shipment, activeFxRate)) },
-    { key: "net", label: "Net Profit", render: ({ shipment }) => <b>{money(calcNetProfit(shipment, activeFxRate))}</b> },
+    { key: "revenue", label: "Sales", render: ({ shipment }) => money(periodFinancials([shipment], activeFxRate, reportFromDate, reportToDate).revenue) },
+    { key: "costs", label: "Cost", render: ({ shipment }) => money(periodFinancials([shipment], activeFxRate, reportFromDate, reportToDate).costs) },
+    { key: "net", label: "Net Profit", render: ({ shipment }) => <b>{money(periodFinancials([shipment], activeFxRate, reportFromDate, reportToDate).netProfit)}</b> },
   ];
 
   return (

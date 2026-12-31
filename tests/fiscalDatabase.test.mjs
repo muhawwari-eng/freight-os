@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
+
+test("database year locks preserve historical rows, allow new-year settlement and roll back an invalid batch", async () => {
+  const db = new PGlite();
+  const owner = "00000000-0000-0000-0000-000000000001";
+  const other = "00000000-0000-0000-0000-000000000002";
+  try {
+    await db.exec(`create schema auth; create role anon; create role authenticated;
+      create table auth.users(id uuid primary key);
+      create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+      create table public.profiles(id uuid primary key,role text);
+      create table public.freight_shipments_owned(owner_id uuid references auth.users(id),item_id text,data jsonb,updated_at timestamptz,primary key(owner_id,item_id));
+      create table public.freight_customers_owned(owner_id uuid,item_id text,data jsonb);
+      grant usage on schema public,auth to authenticated; grant select on public.profiles to authenticated;
+      grant all on public.freight_shipments_owned to authenticated;
+      alter table public.freight_shipments_owned enable row level security;
+      create policy own_shipments on public.freight_shipments_owned to authenticated using(owner_id=auth.uid()) with check(owner_id=auth.uid());`);
+    await db.query("insert into auth.users values($1),($2)", [owner, other]);
+    await db.query("insert into public.profiles values($1,'admin'),($2,'viewer')", [owner, other]);
+    await db.exec(await readFile("supabase/migrations/202605060001_fiscal_years.sql", "utf8"));
+    const grants = (await db.query("select has_function_privilege('anon','public.fsc_save_shipments(jsonb,jsonb,jsonb)','execute') as anon,has_function_privilege('authenticated','public.fsc_assert_fiscal_admin()','execute') as helper")).rows[0];
+    assert.equal(grants.anon, false); assert.equal(grants.helper, false);
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
+    const file = { id: "SHP-2025-001", customer: "Client", line: "Carrier", fx: 40, entryDate: "2025-12-01", status: "Booked", financialInvoices: [{ id: "inv", invoiceType: "Sale", amount: 1000, invoiceDate: "2025-12-10", currency: "USD" }], payments: [] };
+    let baseline = {};
+    const save = async (files) => {
+      const removed = Object.keys(baseline).filter((id) => !files.some((file) => file.id === id));
+      const result = await db.query("select public.fsc_save_shipments($1::jsonb,$2::jsonb,$3::jsonb)", [JSON.stringify(files.map((data) => ({ item_id: data.id, data }))), JSON.stringify(removed), JSON.stringify(baseline)]);
+      baseline = Object.fromEntries(files.map((file) => [file.id, structuredClone(file)])); return result;
+    };
+    await db.exec("set role authenticated");
+    await save([file]);
+    await db.query("select public.fsc_change_fiscal_year(2025,'Reviewed',true,40)");
+    const locked = (await db.query("select public.fsc_get_fiscal_state() as state")).rows[0].state;
+    assert.equal(locked.periods[0].closed, true); assert.equal(locked.periods[0].snapshot.shipments[0].id, file.id);
+    await save([file]);
+    const paid = { ...file, status: "Completed", payments: [{ id: "paid", invoiceId: "inv", amount: 1000, purchaseType: "Customer Receipt", paidDate: "2026-01-10", currency: "USD" }] };
+    await save([paid]);
+    const changed = structuredClone(paid); changed.financialInvoices[0].amount = 900;
+    const newFile = { id: "SHP-2026-001", entryDate: "2026-01-01", financialInvoices: [], payments: [] };
+    await assert.rejects(() => save([newFile, changed]), /closed financial year/);
+    assert.equal((await db.query("select count(*)::integer as n from public.freight_shipments_owned")).rows[0].n, 1);
+    assert.equal((await db.query("select data from public.freight_shipments_owned")).rows[0].data.financialInvoices[0].amount, 1000);
+    await assert.rejects(() => db.query("delete from public.freight_shipments_owned where item_id=$1", [file.id]), /closed financial year/);
+    await db.query("select public.fsc_change_fiscal_year(2025,'Correction approved',false,40)");
+    await save([changed]);
+    await db.query("select public.fsc_change_fiscal_year(2025,'Rechecked',true,40)");
+    const versions = (await db.query("select public.fsc_get_fiscal_state() as state")).rows[0].state.periods[0].snapshots;
+    assert.equal(versions.length, 2); assert.equal(versions[0].shipments[0].financialInvoices[0].amount, 1000); assert.equal(versions[1].shipments[0].financialInvoices[0].amount, 900);
+    await db.query("insert into public.freight_shipments_owned(owner_id,item_id,data) values($1,'remote-new',$2::jsonb)", [owner, JSON.stringify({ id: "remote-new", entryDate: "2026-01-01", payments: [], financialInvoices: [] })]);
+    await save([changed]);
+    assert.equal((await db.query("select count(*)::integer as n from public.freight_shipments_owned")).rows[0].n, 2);
+    await db.query("update public.freight_shipments_owned set data=jsonb_set(data,'{status}','\"Arrived\"') where item_id=$1", [file.id]);
+    await assert.rejects(() => save([changed]), /another session/);
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [other]);
+    await assert.rejects(() => db.query("select public.fsc_change_fiscal_year(2025,'No permission',false,40)"), /Only admin/);
+    assert.equal((await db.query("select count(*)::integer as n from public.freight_shipments_owned")).rows[0].n, 0);
+    assert.deepEqual((await db.query("select public.fsc_get_fiscal_state() as state")).rows[0].state.periods, []);
+    await db.exec("reset role");
+    await db.query("update public.profiles set role='viewer' where id=$1", [owner]);
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
+    const sanitized = (await db.query("select public.fsc_get_fiscal_state() as state")).rows[0].state;
+    assert.equal(sanitized.periods[0].snapshot, undefined);
+  } finally { await db.close(); }
+});

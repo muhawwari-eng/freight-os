@@ -1,4 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useFiscalYears } from "./utils/useFiscalYears";
+import { assertFiscalMutation, fiscalFinancialShipments, fiscalShipmentView, periodFinancials } from "./utils/fiscalYears";
+import { FiscalYearBar } from "./components/FiscalYearBar";
+import { FiscalYearSettings } from "./screens/FiscalYearSettings";
 import { useTranslation } from "react-i18next";
 import { t } from "./i18n";
 import { ShieldCheck } from "lucide-react";
@@ -21,10 +25,11 @@ import { OperationCenter } from "./screens/OperationCenter";
 import { cancelShipment, reactivateShipment, recordCancellationRefund } from "./utils/cancellation";
 import { isShipmentCancelled } from "./utils/shipmentStatus";
 import { emptyBookingForm, getLocalTodayDateKey } from "./data/defaults";
-import { calcSalesUsd, calcTotalCostUsd, getShipmentPaymentStatus, getTaskStatus } from "./utils/freight";
+import { getShipmentPaymentStatus, getTaskStatus } from "./utils/freight";
 import "./styles/fsc-workspace.css";
 
 const today = getLocalTodayDateKey();
+const previousYear = Number(today.slice(0, 4)) - 1;
 const initialFiles = ["FCL", "Air", "RoadFull", "LCL", "FCL", "Road"].map((cargoType, index) => ({
   id: "SHP-2026-" + (103 - index), bookingNo: "BOOK-" + (500 + index), customer: ["Demo Trading", "Demo Industries", "Demo Export"][index % 3],
   line: ["Demo Sea Carrier", "Demo Airline", "Demo Road Carrier"][index % 3], cargoType, status: ["Booked", "In Transit", "Loading", "Arrived", "At Sea", "Booked"][index],
@@ -37,6 +42,12 @@ const initialFiles = ["FCL", "Air", "RoadFull", "LCL", "FCL", "Road"].map((cargo
     { id: "demo-carrier-payment", invoiceId: "purchase-0", purchaseType: "Ocean Freight", company: "Demo Sea Carrier", amount: 300, currency: "USD", paidDate: today },
   ] : [], tasks: [{ id: "task-" + index, title: "Loading Confirmation", status: "Pending", priority: "High", dueDate: today }], documents: [], timeline: [],
 }));
+initialFiles.push(...["Booked", "Completed", "Completed"].map((status, index) => ({
+  id: `SHP-${previousYear}-${String(15 - index).padStart(3, "0")}`, customer: "Demo Trading", line: "Demo Sea Carrier", bookingNo: "OLD-" + index,
+  status, cargoType: "FCL", entryDate: `${previousYear}-12-15`, pol: "Istanbul", pod: "Jeddah", containerType: "40HC", fx: 40, qty: 1, tasks: [], documents: [], timeline: [],
+  financialInvoices: [{ id: "old-sale-" + index, invoiceNo: "OLD-SI-" + index, invoiceType: "Sale", category: "Freight Sale", amount: 1000, party: "Demo Trading", invoiceDate: `${previousYear}-12-20`, currency: "USD" }],
+  payments: index === 1 ? [{ id: "old-paid", invoiceId: "old-sale-1", purchaseType: "Customer Receipt", company: "Demo Trading", amount: 1000, currency: "USD", paidDate: `${previousYear}-12-25` }] : [],
+})));
 const initialFilters = { customer: "all", line: "all", pol: "all", pod: "all", status: "all", cargoType: "all", paymentStatus: "all", entryMonth: "" };
 const companies = [{ id: "s", name: "Demo Sea Carrier", type: "Shipping Line" }, { id: "a", name: "Demo Airline", type: "Airline" }, { id: "r", name: "Demo Road Carrier", type: "Road Transport" }];
 const ports = [
@@ -49,7 +60,11 @@ const ports = [
 export function WorkspacePreview({ user, onSignOut }) {
   useTranslation();
   const [tab, setTab] = useState("dashboard");
-  const [files, setFiles] = useState(initialFiles);
+  const [files, setFileRows] = useState(initialFiles);
+  const filesRef = useRef(files);
+  const fiscal = useFiscalYears({ shipments: files, rate: 40, ownerId: user?.email || "Local Preview", canManage: true });
+  const setFiles = (update) => { const next = typeof update === "function" ? update(filesRef.current) : update; try { assertFiscalMutation(filesRef.current, next, fiscal.periods); } catch (error) { alert(t(error.message)); return false; } filesRef.current = next; setFileRows(next); return true; };
+  const financialFiles = fiscalFinancialShipments(files, fiscal.periods, 40);
   const [query, setQuery] = useState("");
   const [shipmentFilters, setFilters] = useState(initialFilters);
   const [file, setFile] = useState(null);
@@ -58,9 +73,11 @@ export function WorkspacePreview({ user, onSignOut }) {
   const [month, setMonth] = useState(today.slice(0, 7));
   const [fxSettings, setFxSettings] = useState({ mode: "manual", manualRate: 40, autoRate: 40, updatedAt: "Local preview" });
   const customers = [...new Set(files.map((shipment) => shipment.customer))].map((name, index) => ({ id: "customer-" + index, name, email: "", phone: "", country: "" }));
-  const revenue = files.reduce((sum, shipment) => sum + calcSalesUsd(shipment, 40), 0);
-  const costs = files.reduce((sum, shipment) => sum + calcTotalCostUsd(shipment, 40), 0);
-  const totals = { shipments: files.length, fcl: 4, lcl: 3, revenue, costs, netProfit: revenue - costs, unpaid: files.length, atSea: 1, arrived: 1 };
+  const movements = periodFinancials(financialFiles, 40, fiscal.range.from, fiscal.range.to);
+  const revenue = movements.revenue;
+  const costs = movements.costs;
+  const operationalFiles = fiscalShipmentView(files, fiscal.year, fiscal.startMonth);
+  const totals = { shipments: operationalFiles.length, fcl: 4, lcl: 3, revenue, costs, netProfit: revenue - costs, unpaid: operationalFiles.length, atSea: 1, arrived: 1 };
   const taskDashboard = files.filter((shipment) => !isShipmentCancelled(shipment)).flatMap((shipment) => shipment.tasks || []).reduce((summary, task) => {
     const status = getTaskStatus(task);
     if (status === "Not Applicable") return summary;
@@ -89,14 +106,16 @@ export function WorkspacePreview({ user, onSignOut }) {
         <button className="saveBtn" type="button" onClick={() => navigate("booking")}>+ {t("New Shipment")}</button>
       </WorkspaceHeader>
       <div className="previewStatusBar"><span><ShieldCheck size={14} aria-hidden="true" />{t("Local preview / No live data")}</span><span>FSC Logistics</span></div>
-      {tab === "dashboard" && <DashboardScreen totals={totals} taskDashboard={taskDashboard} canSeeFinance shipments={files} activeFxRate={40} notifications={[]} actionCenter={actionCenter} openShipmentDetails={openFile}
+      <FiscalYearBar fiscal={fiscal} onSettings={() => navigate("fiscalSettings")} />
+      {tab === "fiscalSettings" && <section className="panel"><FiscalYearSettings fiscal={fiscal} shipments={files} rate={40} /></section>}
+      {tab === "dashboard" && <DashboardScreen totals={totals} taskDashboard={taskDashboard} canSeeFinance shipments={operationalFiles} activeFxRate={40} notifications={[]} actionCenter={actionCenter} openShipmentDetails={openFile}
         financialDashboard={{ customerRemaining: revenue, customerCollected: 0, supplierPaid: 0, supplierPayables: costs }} cashPosition={0}
         monthlyFinancialDashboard={{ sales: revenue, purchases: costs, expectedProfit: revenue - costs, cashIn: 0, cashOut: 0, shipments: files.length, receivableRemaining: revenue, payableRemaining: costs }}
         financialMonth={month} setFinancialMonth={setMonth} dashboardCharts={{ monthlyProfit: [{ name: today.slice(0, 7), value: revenue - costs }], monthlyCollections: [], topCustomers: [], expensesByCompany: [] }} />}
-      {tab === "financialManagement" && <FinancePreview shipments={files} onChange={setFiles} />}
+      {tab === "financialManagement" && <FinancePreview fiscal={fiscal} shipments={financialFiles} onChange={setFiles} />}
       {tab === "operationCenter" && <OperationCenter shipments={files} canEdit={false} onOpenShipment={openFile} />}
-      {tab === "reports" && <ReportsPreview shipments={files} openShipmentDetails={openFile} />}
-      {tab === "shipments" && <ShipmentsScreen userId="fsc-workspace-preview" query={query} setQuery={setQuery} shipmentFilters={shipmentFilters}
+      {tab === "reports" && <ReportsPreview key={fiscal.year} fiscal={fiscal} shipments={financialFiles} openShipmentDetails={openFile} />}
+      {tab === "shipments" && <ShipmentsScreen fiscal={fiscal} userId="fsc-workspace-preview" query={query} setQuery={setQuery} shipmentFilters={shipmentFilters}
         resetShipmentFilters={() => { setQuery(""); setFilters(initialFilters); }} updateShipmentFilter={(key, value) => setFilters((previous) => ({ ...previous, [key]: value }))}
         customers={customers} suppliers={companies} ports={ports} setLineFilter={() => {}} canSeeFinance role="viewer" filtered={shown} activeFxRate={40} openShipmentDetails={openFile} />}
       {tab === "details" && file && <ShipmentDetailsScreen key={file.id} cancellationProps={cancellationProps} selectedShipment={file} activeFxRate={40} canSeeFinance canEditOperation={false} canEditCore={false} editForm={{}} setTab={navigate} role="admin" operationProps={{ canEdit: false }} />}
