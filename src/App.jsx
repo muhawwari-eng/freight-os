@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { cancelShipment, reactivateShipment, recordCancellationRefund } from "./utils/cancellation";
 import { isShipmentCancelled } from "./utils/shipmentStatus";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { assertFiscalMutation, fiscalRange, fiscalShipmentView, fiscalFinancialShipments, periodFinancials } from "./utils/fiscalYears";
+import { assertFiscalMutation, fiscalRange, fiscalShipmentView, fiscalFinancialShipments, periodFinancials, shipmentsInFiscalYear } from "./utils/fiscalYears";
+import { dashboardShipmentMetrics, dashboardTaskSummary } from "./utils/dashboard";
 import { useFiscalYears } from "./utils/useFiscalYears";
 import { loadFiscalState, setFiscalStartMonth, changeFiscalYearStatus } from "./services/fiscalYears";
 import { FiscalYearBar } from "./components/FiscalYearBar";
@@ -16,7 +17,9 @@ import { supabase } from "./supabase";
 import { DEFAULT_OPERATION_EMAIL, EMAILJS_PUBLIC_KEY, EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, REMINDER_EMAIL_ENDPOINT } from "./config/email";
 import { defaultFxSettings, defaultSuppliers, defaultWorldPorts, emptyBookingForm, emptyCustomerForm, emptyEditForm, emptyExpenseForm, emptyPaymentForm, emptyPortForm, emptyReceivableForm, emptySupplierForm, emptyTaskForm, emptyTransportForm, getLocalTodayDateKey, getLocationType, getNextCustomerId, getNextSupplierId } from "./data/defaults";
 import { addDays, buildReminderMessage, calcNetProfit, calcSalesUsd, dedupeShipments, getAgingReport, getCurrentMonthKey, getDateRangeLabel, getDaysLeft, getExpenses, getFinancialInvoices, getInvoicePaymentType, getMonthKey, getNextFinancialInvoiceNumber, getNextShipmentId, getPayments, getRate, getReminderEventsForShipment, getReminderSentKey, getShipmentBillableQty, getShipmentDocuments, getShipmentFinancialLedger, getShipmentInternalNotes, getShipmentLoadDescription, getShipmentPaymentStatus, getShipmentReportDate, getShipmentShareLinks, getShipmentUnitLabel, getTaskStatus, getTasks, getTransports, isAirShipment, isDateInRange, isFclShipment, isFullTruckShipment, isReminderAlreadySent, money, normalizeShipment, paymentAmountUsd, safeFileName, toDateKey } from "./utils/freight";
-import { ownedTables, readOwnedRows, rememberShipmentBaseline, saveOwnedRows } from "./services/ownedStorage";
+import { ownedTables, readOwnedRows, rememberOwnedBaseline, rememberShipmentBaseline, saveOwnedRows } from "./services/ownedStorage";
+import { useOwnedSync } from "./utils/useOwnedSync";
+import { RefreshCw } from "lucide-react";
 import { DashboardScreen } from "./screens/DashboardScreen";
 import { ShipmentDetailsScreen } from "./screens/ShipmentDetailsScreen";
 import { ShipmentsScreen } from "./screens/ShipmentsScreen";
@@ -212,6 +215,8 @@ export default function App({ authenticatedUser }) {
   const reportFromDate = reportFromSelection ?? fiscal.range.from;
   const reportToDate = reportToSelection ?? fiscal.range.to;
   const operationalShipments = useMemo(() => fiscalShipmentView(shipments, fiscal.year, fiscal.startMonth), [shipments, fiscal.year, fiscal.startMonth]);
+  const dashboardShipments = useMemo(() => shipmentsInFiscalYear(shipments, fiscal.year, fiscal.startMonth), [shipments, fiscal.year, fiscal.startMonth]);
+  const carriedShipmentCount = operationalShipments.length - dashboardShipments.length;
   const changeFiscalSelection = (value) => { fiscal.setYear(value); const range = fiscalRange(value, fiscal.startMonth); setReportFromDate(range.from); setReportToDate(range.to); setFinancialMonth(range.from ? range.from.slice(0, 7) : getCurrentMonthKey()); };
   const globalSearchResults = useMemo(() => {
     const term = globalSearch.trim().toLowerCase();
@@ -284,10 +289,6 @@ export default function App({ authenticatedUser }) {
 
   useEffect(() => {
     if (user?.id && onlineDataLoaded) localStorage.setItem(`freight_shipments_${user.id}`, JSON.stringify(shipments));
-    const timer = setTimeout(() => {
-      setSaveStatus(onlineDataLoaded ? "Saved online" : "Saved locally");
-    }, 0);
-    return () => clearTimeout(timer);
   }, [shipments, onlineDataLoaded, user?.id]);
 
   useEffect(() => {
@@ -332,6 +333,7 @@ export default function App({ authenticatedUser }) {
       const onlineShipments = readOwnedRows(shipmentsResult, normalizeShipment);
       rememberShipmentBaseline(ownerId, shipmentsResult.data || []);
       const onlineCustomers = readOwnedRows(customersResult);
+      rememberOwnedBaseline(ownedTables.customers, ownerId, customersResult.data || []);
       if (backupsResult.error) console.warn("Could not load online backup:", backupsResult.error);
       const latestBackup = backupsResult.error ? null : backupsResult.data?.[0] || null;
       const backupShipments = readBackupRows(latestBackup, "shipments", normalizeShipment);
@@ -452,25 +454,8 @@ export default function App({ authenticatedUser }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    if (!user?.id || !onlineDataLoaded) return;
-
-    const timer = setTimeout(async () => {
-      setSaveStatus("Syncing online...");
-      try {
-        await Promise.all([
-          saveOwnedRows(ownedTables.shipments, user.id, dedupeShipments(shipments), "SHP"),
-          saveOwnedRows(ownedTables.customers, user.id, customers, "CUS"),
-        ]);
-        setSaveStatus("Saved online");
-      } catch (error) {
-        console.error("Could not sync online data:", error);
-        setSaveStatus("Saved locally - online sync failed");
-      }
-    }, 700);
-
-    return () => clearTimeout(timer);
-  }, [shipments, customers, user?.id, onlineDataLoaded]);
+  const { retrySync, syncError } = useOwnedSync({ ownerId: user?.id, enabled: onlineDataLoaded,
+    shipments, customers, saveRows: saveOwnedRows, onStatus: setSaveStatus });
 
   useEffect(() => {
     if (!user?.id || !sharedSuppliersLoaded) return;
@@ -593,27 +578,9 @@ export default function App({ authenticatedUser }) {
   }, [shipments, query, lineFilter, shipmentFilters, activeFxRate]);
 
   const totals = useMemo(() => {
-    const operationalIds = new Set(operationalShipments.map((shipment) => shipment.id));
-    return financialRows.reduce(
-      (acc, s) => {
-        const inScope = operationalIds.has(s.id);
-        if (inScope) acc.shipments += 1;
-        if (inScope && !isShipmentCancelled(s)) acc.containers += getShipmentBillableQty(s);
-        const movements = periodFinancials([s], activeFxRate, fiscal.range.from, fiscal.range.to);
-        acc.revenue += movements.revenue;
-        acc.costs += movements.costs;
-        acc.grossProfit += movements.grossProfit;
-        acc.netProfit += movements.netProfit;
-        acc.expenses += movements.expenses;
-        if (inScope && !isShipmentCancelled(s)) { if (isFclShipment(s)) acc.fcl += Number(s.qty || 0); else acc.lcl += 1; }
-        if (inScope && getShipmentPaymentStatus(s, activeFxRate) === "Unpaid") acc.unpaid += 1;
-        if (inScope && (s.status || "").toLowerCase().includes("arrived")) acc.arrived += 1;
-        if (inScope && ((s.status || "").toLowerCase().includes("sea") || (s.status || "").toLowerCase().includes("transit"))) acc.atSea += 1;
-        return acc;
-      },
-      { shipments: 0, containers: 0, revenue: 0, costs: 0, grossProfit: 0, netProfit: 0, expenses: 0, fcl: 0, lcl: 0, unpaid: 0, arrived: 0, atSea: 0 }
-    );
-  }, [financialRows, operationalShipments, activeFxRate, fiscal.range.from, fiscal.range.to]);
+    return { ...dashboardShipmentMetrics(dashboardShipments, activeFxRate),
+      ...periodFinancials(financialRows, activeFxRate, fiscal.range.from, fiscal.range.to) };
+  }, [financialRows, dashboardShipments, activeFxRate, fiscal.range.from, fiscal.range.to]);
 
 
   const financialDashboard = useMemo(() => {
@@ -637,7 +604,7 @@ export default function App({ authenticatedUser }) {
       (acc, shipment) => {
         const ledger = getShipmentFinancialLedger(shipment, activeFxRate);
         const movements = periodFinancials([shipment], activeFxRate, monthFrom, monthTo);
-        if (!isShipmentCancelled(shipment)) acc.shipments += 1;
+        if (!isShipmentCancelled(shipment) && isDateInRange(String(shipment.entryDate || shipment.createdAt || "").slice(0, 10), monthFrom, monthTo)) acc.shipments += 1;
         acc.sales += movements.revenue;
         acc.purchases += movements.costs;
         acc.expectedProfit += movements.netProfit;
@@ -666,7 +633,7 @@ export default function App({ authenticatedUser }) {
     const items = [];
     const customersByName = new Map(customers.map((customer) => [customer.name, customer]));
 
-    shipments.forEach((shipment) => {
+    dashboardShipments.forEach((shipment) => {
       const route = `${shipment.pol || ""} -> ${shipment.pod || ""}`;
       const statusText = String(shipment.status || "").toLowerCase();
       const ledger = getShipmentFinancialLedger(shipment, activeFxRate);
@@ -807,26 +774,10 @@ export default function App({ authenticatedUser }) {
     return items
       .sort((a, b) => (severityRank[a.severity] ?? 9) - (severityRank[b.severity] ?? 9) || a.daysLeft - b.daysLeft)
       .slice(0, 18);
-  }, [shipments, activeFxRate, canSeeFinance, customers]);
+  }, [shipments, dashboardShipments, activeFxRate, canSeeFinance, customers]);
 
-  const taskDashboard = useMemo(() => {
-    const acc = { total: 0, pending: 0, done: 0, overdue: 0, dueSoon: 0 };
-    operationalShipments.forEach((shipment) => {
-      if (isShipmentCancelled(shipment)) return;
-      getTasks(shipment).forEach((task) => {
-        if (task.status === "Not Applicable") return;
-        acc.total += 1;
-        const status = getTaskStatus(task);
-        if (status === "Done") acc.done += 1;
-        else {
-          acc.pending += 1;
-          if (status === "Overdue") acc.overdue += 1;
-          if (status === "Due Soon") acc.dueSoon += 1;
-        }
-      });
-    });
-    return acc;
-  }, [operationalShipments]);
+  const taskDashboard = useMemo(() => dashboardTaskSummary(operationalShipments), [operationalShipments]);
+  const dashboardTasks = useMemo(() => dashboardTaskSummary(dashboardShipments), [dashboardShipments]);
 
   const allTasks = useMemo(() => {
     return operationalShipments
@@ -1802,6 +1753,7 @@ export default function App({ authenticatedUser }) {
     if (!user?.id) throw new Error("Your session expired. Please log in again.");
     const result = await supabase.from(ownedTables.shipments).select("item_id,data").eq("owner_id", user.id);
     const refreshedShipments = dedupeShipments(readOwnedRows(result, normalizeShipment));
+    rememberShipmentBaseline(user.id, result.data || []);
     setShipments(refreshedShipments);
     if (selectedShipment) {
       const refreshedSelection = refreshedShipments.find((shipment) => shipment.id === selectedShipment.id);
@@ -3311,6 +3263,7 @@ function importLocalBackup(event) {
 
       <main className="main">
         <WorkspaceHeader tab={tab} email={user?.email} role={role} saveStatus={saveStatus}>
+          {saveStatus === "Saved locally - online sync failed" && <button type="button" className="ghostBtn" onClick={retrySync} title={syncError?.message ? t(syncError.message) : t("Retry Sync")}><RefreshCw size={16} />{t("Retry Sync")}</button>}
           <div className="globalSearchBox">
             <input aria-label={t("Search shipments, customers and invoices")} value={globalSearch} onChange={(event) => setGlobalSearch(event.target.value)} placeholder={t("Search shipment, booking, customer, invoice, document...")} />
             {globalSearchResults.length > 0 && (
@@ -3330,7 +3283,7 @@ function importLocalBackup(event) {
         </WorkspaceHeader>
         <FiscalYearBar fiscal={{ ...fiscal, setYear: changeFiscalSelection }} onSettings={() => setTab("settings")} />
 
-        {tab === "dashboard" && <DashboardScreen totals={totals} taskDashboard={taskDashboard} canSeeFinance={canSeeFinance} notifications={notifications} clearNotifications={clearNotifications} markNotificationRead={markNotificationRead} actionCenter={actionCenter} financialDashboard={financialDashboard} cashPosition={cashPosition} monthlyFinancialDashboard={monthlyFinancialDashboard} financialMonth={financialMonth} setFinancialMonth={setFinancialMonth} dashboardCharts={dashboardCharts} shipments={operationalShipments} activeFxRate={activeFxRate} openShipmentDetails={openShipmentDetails} />}
+        {tab === "dashboard" && <DashboardScreen totals={totals} taskDashboard={dashboardTasks} carriedShipmentCount={carriedShipmentCount} canSeeFinance={canSeeFinance} notifications={notifications} clearNotifications={clearNotifications} markNotificationRead={markNotificationRead} actionCenter={actionCenter} financialDashboard={financialDashboard} cashPosition={cashPosition} monthlyFinancialDashboard={monthlyFinancialDashboard} financialMonth={financialMonth} setFinancialMonth={setFinancialMonth} dashboardCharts={dashboardCharts} shipments={dashboardShipments} activeFxRate={activeFxRate} openShipmentDetails={openShipmentDetails} />}
 
         {tab === "details" && selectedShipment && <ShipmentDetailsScreen cancellationProps={{ onCancelShipment: cancelBooking, onReactivateShipment: reactivateBooking, onRefund: refundCancelledBooking }} operationProps={{ onCheckReminders: checkOperationReminders, onReadAlert: readOperationAlert, canEdit: canEditOperation, onTaskSave: saveOperationTask, onGenerate: generateShipmentOperation, onShipmentSave: saveShipmentOperation, onMove: moveOperationTask, onOpenShipment: openShipmentDetails }} selectedShipment={selectedShipment} activeFxRate={activeFxRate} canSeeFinance={canSeeFinance} canEditOperation={canEditOperation} startEditShipment={startEditShipment} setTab={setTab} isEditing={isEditing} saveEditShipment={saveEditShipment} editForm={editForm} customers={customers} updateEdit={updateEdit} canEditCore={canEditCore} suppliers={suppliers} ports={ports} setIsEditing={setIsEditing} createAutoTasksForShipment={createAutoTasksForShipment} toggleTaskStatus={toggleTaskStatus} role={role} deleteTask={deleteTask} saveShipmentDocument={saveShipmentDocument} deleteShipmentDocument={deleteShipmentDocument} toggleShipmentDocumentCustomerDownload={toggleShipmentDocumentCustomerDownload} shareShipmentWithCustomer={shareShipmentWithCustomer} disableShipmentShareLink={disableShipmentShareLink} duplicateShipment={duplicateShipment} addInternalNoteToShipment={addInternalNoteToShipment} />}
 

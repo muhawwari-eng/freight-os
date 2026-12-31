@@ -1,4 +1,7 @@
 export default [
+  ["Retry Sync", "إعادة محاولة المزامنة", "Eşitlemeyi yeniden dene"],
+  ["Saved locally - waiting to sync", "محفوظ محلياً - بانتظار المزامنة", "Yerel olarak kaydedildi - eşitleme bekleniyor"],
+  ["Non-Cancelled Files", "ملفات غير ملغاة", "İptal edilmemiş dosyalar"],
   ["Record legacy payments explicitly before closing the year.", "سجّل الدفعات القديمة كقيود فعلية قبل إقفال السنة.", "Yılı kapatmadan önce eski ödemeleri açık kayıtlar olarak kaydedin."],
   ["Shipment data changed in another session. Reload before saving.", "تغيرت بيانات الملفات في جلسة أخرى. حدّث الصفحة قبل الحفظ.", "Dosya verileri başka bir oturumda değişti. Kaydetmeden önce yenileyin."],
   ["Financial Year", "السنة المالية", "Mali yıl"],

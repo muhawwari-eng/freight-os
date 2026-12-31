@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useFiscalYears } from "./utils/useFiscalYears";
-import { assertFiscalMutation, fiscalFinancialShipments, fiscalShipmentView, periodFinancials } from "./utils/fiscalYears";
+import { assertFiscalMutation, fiscalFinancialShipments, fiscalShipmentView, periodFinancials, shipmentsInFiscalYear } from "./utils/fiscalYears";
+import { dashboardShipmentMetrics, dashboardTaskSummary } from "./utils/dashboard";
 import { FiscalYearBar } from "./components/FiscalYearBar";
 import { FiscalYearSettings } from "./screens/FiscalYearSettings";
 import { useTranslation } from "react-i18next";
@@ -25,7 +26,7 @@ import { OperationCenter } from "./screens/OperationCenter";
 import { cancelShipment, reactivateShipment, recordCancellationRefund } from "./utils/cancellation";
 import { isShipmentCancelled } from "./utils/shipmentStatus";
 import { emptyBookingForm, getLocalTodayDateKey } from "./data/defaults";
-import { getShipmentPaymentStatus, getTaskStatus } from "./utils/freight";
+import { getShipmentPaymentStatus } from "./utils/freight";
 import "./styles/fsc-workspace.css";
 
 const today = getLocalTodayDateKey();
@@ -57,10 +58,10 @@ const ports = [
   { code: "DXB", name: "Dubai Airport", country: "UAE", locationType: "Airport" },
 ];
 
-export function WorkspacePreview({ user, onSignOut }) {
+export function WorkspacePreview({ user, onSignOut, initialShipments = initialFiles }) {
   useTranslation();
   const [tab, setTab] = useState("dashboard");
-  const [files, setFileRows] = useState(initialFiles);
+  const [files, setFileRows] = useState(initialShipments);
   const filesRef = useRef(files);
   const fiscal = useFiscalYears({ shipments: files, rate: 40, ownerId: user?.email || "Local Preview", canManage: true });
   const setFiles = (update) => { const next = typeof update === "function" ? update(filesRef.current) : update; try { assertFiscalMutation(filesRef.current, next, fiscal.periods); } catch (error) { alert(t(error.message)); return false; } filesRef.current = next; setFileRows(next); return true; };
@@ -77,15 +78,10 @@ export function WorkspacePreview({ user, onSignOut }) {
   const revenue = movements.revenue;
   const costs = movements.costs;
   const operationalFiles = fiscalShipmentView(files, fiscal.year, fiscal.startMonth);
-  const totals = { shipments: operationalFiles.length, fcl: 4, lcl: 3, revenue, costs, netProfit: revenue - costs, unpaid: operationalFiles.length, atSea: 1, arrived: 1 };
-  const taskDashboard = files.filter((shipment) => !isShipmentCancelled(shipment)).flatMap((shipment) => shipment.tasks || []).reduce((summary, task) => {
-    const status = getTaskStatus(task);
-    if (status === "Not Applicable") return summary;
-    summary.total++;
-    if (status === "Done") summary.done++;
-    else { summary.pending++; if (status === "Due Soon") summary.dueSoon++; if (status === "Overdue") summary.overdue++; }
-    return summary;
-  }, { total: 0, pending: 0, dueSoon: 0, overdue: 0, done: 0 });
+  const dashboardFiles = shipmentsInFiscalYear(files, fiscal.year, fiscal.startMonth);
+  const totals = { ...dashboardShipmentMetrics(dashboardFiles, 40), revenue, costs, netProfit: revenue - costs };
+  const taskDashboard = dashboardTaskSummary(operationalFiles);
+  const dashboardTasks = dashboardTaskSummary(dashboardFiles);
   const shown = files.filter((shipment) => (!query || [shipment.id, shipment.customer, shipment.bookingNo, shipment.line].join(" ").toLowerCase().includes(query.toLowerCase()))
     && Object.entries(shipmentFilters).every(([key, value]) => !value || value === "all" || (key === "entryMonth" ? shipment.entryDate.startsWith(value) : key === "paymentStatus" ? getShipmentPaymentStatus(shipment, 40) === value : shipment[key] === value)));
   const navigate = (key) => { setFile(null); setTab(key); };
@@ -96,7 +92,7 @@ export function WorkspacePreview({ user, onSignOut }) {
     onReactivateShipment: (id, reason) => lifecycle(id, (shipment) => reactivateShipment(shipment, reason, user?.email || "demo@fsc.local")),
     onRefund: (id, draft) => lifecycle(id, (shipment) => recordCancellationRefund(shipment, draft, user?.email || "demo@fsc.local", 40)),
   };
-  const actionCenter = files.filter((shipment) => !isShipmentCancelled(shipment)).slice(0, 3).map((shipment, index) => ({ id: shipment.id, shipment, severity: index === 0 ? "high" : "warning", title: ["Confirm loading arrangement", "Review arrival documents", "Follow up on customer invoice"][index], type: "Operation", meta: shipment.bookingNo, detail: shipment.customer + " / " + shipment.pol + " - " + shipment.pod }));
+  const actionCenter = dashboardFiles.filter((shipment) => !isShipmentCancelled(shipment)).slice(0, 3).map((shipment, index) => ({ id: shipment.id, shipment, severity: index === 0 ? "high" : "warning", title: ["Confirm loading arrangement", "Review arrival documents", "Follow up on customer invoice"][index], type: "Operation", meta: shipment.bookingNo, detail: shipment.customer + " / " + shipment.pol + " - " + shipment.pod }));
   return <div className="shell">
     <MobileNavigation tab={tab} onNavigate={navigate} canSeeFinance canEditCore role="viewer" saveStatus="Local demo / No live data" onSignOut={onSignOut} />
     <AppSidebar tab={tab} onNavigate={navigate} canSeeFinance canEditCore role="viewer" onSignOut={onSignOut} activeFxRate={40} totals={totals} saveStatus="Local preview / Sample data" />
@@ -108,12 +104,12 @@ export function WorkspacePreview({ user, onSignOut }) {
       <div className="previewStatusBar"><span><ShieldCheck size={14} aria-hidden="true" />{t("Local preview / No live data")}</span><span>FSC Logistics</span></div>
       <FiscalYearBar fiscal={fiscal} onSettings={() => navigate("fiscalSettings")} />
       {tab === "fiscalSettings" && <section className="panel"><FiscalYearSettings fiscal={fiscal} shipments={files} rate={40} /></section>}
-      {tab === "dashboard" && <DashboardScreen totals={totals} taskDashboard={taskDashboard} canSeeFinance shipments={operationalFiles} activeFxRate={40} notifications={[]} actionCenter={actionCenter} openShipmentDetails={openFile}
+      {tab === "dashboard" && <DashboardScreen totals={totals} taskDashboard={dashboardTasks} carriedShipmentCount={operationalFiles.length - dashboardFiles.length} canSeeFinance shipments={dashboardFiles} activeFxRate={40} notifications={[]} actionCenter={actionCenter} openShipmentDetails={openFile}
         financialDashboard={{ customerRemaining: revenue, customerCollected: 0, supplierPaid: 0, supplierPayables: costs }} cashPosition={0}
-        monthlyFinancialDashboard={{ sales: revenue, purchases: costs, expectedProfit: revenue - costs, cashIn: 0, cashOut: 0, shipments: files.length, receivableRemaining: revenue, payableRemaining: costs }}
+        monthlyFinancialDashboard={{ sales: revenue, purchases: costs, expectedProfit: revenue - costs, cashIn: 0, cashOut: 0, shipments: files.filter((shipment) => !isShipmentCancelled(shipment) && shipment.entryDate.startsWith(month)).length, receivableRemaining: revenue, payableRemaining: costs }}
         financialMonth={month} setFinancialMonth={setMonth} dashboardCharts={{ monthlyProfit: [{ name: today.slice(0, 7), value: revenue - costs }], monthlyCollections: [], topCustomers: [], expensesByCompany: [] }} />}
       {tab === "financialManagement" && <FinancePreview fiscal={fiscal} shipments={financialFiles} onChange={setFiles} />}
-      {tab === "operationCenter" && <OperationCenter shipments={files} canEdit={false} onOpenShipment={openFile} />}
+      {tab === "operationCenter" && <OperationCenter shipments={operationalFiles} canEdit={false} onOpenShipment={openFile} />}
       {tab === "reports" && <ReportsPreview key={fiscal.year} fiscal={fiscal} shipments={financialFiles} openShipmentDetails={openFile} />}
       {tab === "shipments" && <ShipmentsScreen fiscal={fiscal} userId="fsc-workspace-preview" query={query} setQuery={setQuery} shipmentFilters={shipmentFilters}
         resetShipmentFilters={() => { setQuery(""); setFilters(initialFilters); }} updateShipmentFilter={(key, value) => setFilters((previous) => ({ ...previous, [key]: value }))}

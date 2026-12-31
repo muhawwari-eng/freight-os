@@ -118,3 +118,27 @@ locks remain in Supabase. Backups include fiscal metadata for independent recove
 Existing financial exports remain in their original language/format. Statement
 exports include the original dated movements and computed opening/closing balances.
 Changing the selected year is a view operation, not a year-closing operation.
+
+## Dashboard and Save Follow-up
+
+Dashboard file, container, task and follow-up counts use only files entered in the
+selected financial year. The file total includes cancellations, with separate
+non-cancelled/cancelled subtotals; cancelled files do not contribute operational
+quantities or task counts. Earlier open files have their own carry-over count and
+remain available in the operation workspace. Dated financial movements still use
+all original history, including current-year settlement of older invoices.
+
+Owned-data saves are queued per owner/table. Shipment requests contain changed rows
+and explicit removals only; each request uses the preceding confirmed baseline.
+Real server conflicts and closed-year errors never fall back to an unconditional
+write. Year closing retains a full-workspace baseline check so a stale closing
+review cannot silently accept another session's financial edits. Customer saves
+no longer delete the entire list before uploading. The
+header waits for the latest successful request and provides Retry Sync on failure,
+without refreshing the page or discarding the in-memory draft. Network reconnects
+also retry safely. This does not silently resolve true multi-session conflicts.
+
+The current session was exported before this follow-up to the ignored
+`.safety-backups.local/latest-before-dashboard-sync-fix.json`. Run
+`node scripts/check-sync-backup.mjs` for a local actual-data rehearsal using both
+the client queue and the PostgreSQL RPC. No production connection is used.

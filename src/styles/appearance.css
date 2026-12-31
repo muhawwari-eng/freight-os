@@ -163,3 +163,5 @@ html[dir=rtl] .welcomeAccount .saveBtn svg { transform: rotate(180deg); }
   .mobileAppIdentity .mobilePageTitle { font-size: 11px; }
   .themeChoices span { font-size: 11px; }
 }
+.dashboardShipmentBreakdown { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; color: var(--muted); font-size: 11px; }
+.dashboardCarryover { margin: -6px 0 16px; color: var(--muted); font-size: 12px; }

@@ -118,7 +118,7 @@ function ActionList({ items, openShipmentDetails, limit }) {
   );
 }
 
-export function DashboardScreen({ totals, taskDashboard, canSeeFinance, notifications, clearNotifications, markNotificationRead, actionCenter, financialDashboard, cashPosition, monthlyFinancialDashboard, financialMonth, setFinancialMonth, dashboardCharts, shipments, activeFxRate, openShipmentDetails }) {
+export function DashboardScreen({ totals, taskDashboard, carriedShipmentCount = 0, canSeeFinance, notifications, clearNotifications, markNotificationRead, actionCenter, financialDashboard, cashPosition, monthlyFinancialDashboard, financialMonth, setFinancialMonth, dashboardCharts, shipments, activeFxRate, openShipmentDetails }) {
   const [dashboardTab, setDashboardTab] = useState("overview");
   const latestShipments = shipments.filter((shipment) => !isShipmentCancelled(shipment)).slice(0, 8);
   const customerFollowUps = shipments
@@ -140,13 +140,16 @@ export function DashboardScreen({ totals, taskDashboard, canSeeFinance, notifica
   return (
     <>
       <section className="stats">
-        <Card icon={<MetricIcon type="shipment" />} title={t("Total Shipments")} value={totals.shipments} />
+        <Card icon={<MetricIcon type="shipment" />} title={t("Total Shipments")} value={totals.shipments}>
+          {Number.isInteger(totals.cancelled) && <small className="dashboardShipmentBreakdown"><span>{t("Non-Cancelled Files")}: {totals.nonCancelled}</span><span>{t("Cancelled Files")}: {totals.cancelled}</span></small>}
+        </Card>
         <Card icon={<MetricIcon type="container" />} title={t("FCL Containers")} value={totals.fcl} />
         <Card icon={<MetricIcon type="partial" />} title={t("Partial Shipments")} value={totals.lcl} />
         <Card icon={<MetricIcon type="task" />} title={t("Pending Tasks")} value={taskDashboard.pending} />
         <Card icon={<MetricIcon type="alert" />} title={t("Due Soon / Overdue")} value={`${taskDashboard.dueSoon} / ${taskDashboard.overdue}`} />
         <Card icon={<MetricIcon type="profit" />} title={t("Net Profit After Expenses")} value={canSeeFinance ? money(totals.netProfit) : "-"} />
       </section>
+      {carriedShipmentCount > 0 && <p className="dashboardCarryover">{t("Open From Previous Years")}: <b>{carriedShipmentCount}</b></p>}
 
       <div className="dashboardSubtabs">
         <button className={dashboardTab === "overview" ? "active" : ""} onClick={() => setDashboardTab("overview")}>{t("Overview")}</button>

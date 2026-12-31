@@ -33,6 +33,9 @@ export function shipmentFiscalGroup(shipment, year, startMonth = 1) {
   if (fileYear !== null && fileYear < Number(year)) return isOperationallyOpen(shipment) ? "carried" : "archive";
   return "other";
 }
+export function shipmentsInFiscalYear(shipments, year, startMonth = 1) {
+  return shipments.filter((shipment) => shipmentFiscalGroup(shipment, year, startMonth) === "current");
+}
 export function fiscalShipmentView(shipments, year, startMonth = 1, view = "workspace") {
   return shipments.filter((shipment) => {
     const group = shipmentFiscalGroup(shipment, year, startMonth);

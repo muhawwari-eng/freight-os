@@ -108,12 +108,13 @@ export function SupplierSelect({ value, suppliers, onChange, disabled = false })
   );
 }
 
-export function Card({ icon, title, value }) {
+export function Card({ icon, title, value, children }) {
   return (
     <div className="card">
       <span className="cardIcon">{icon}</span>
       <p>{t(title)}</p>
       <h2>{value}</h2>
+      {children}
     </div>
   );
 }
