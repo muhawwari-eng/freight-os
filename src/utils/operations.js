@@ -1,4 +1,5 @@
 import { isShipmentCancelled } from "./shipmentStatus.js";
+import { containerLabel } from "./containers.js";
 
 export const operationStatuses = ["Pending", "In Progress", "Waiting for Reply", "Completed", "Not Applicable"];
 export const operationPriorities = ["Low", "Normal", "High", "Urgent"];
@@ -63,6 +64,7 @@ export function operationDone(task) {
 }
 export function taskDeadline(shipment, task) {
   if (!task.deadlineSource || task.manualDeadline) return { value: task.dueDate || "", offset: task.timezoneOffset || "+03:00" };
+  if (task.containerId) return { value: shipment.containers?.find((container) => container.id === task.containerId)?.loadingDate || "", offset: "+03:00" };
   const custom = shipment.operationDeadlines?.[task.deadlineSource];
   if (custom) return custom;
   const legacy = { portCutOff: shipment.cutOff, departure: shipment.etd, arrival: shipment.eta };
@@ -83,6 +85,20 @@ export function operationProgress(shipment) {
   const completed = tasks.filter((task) => operationStatus(task) === "Completed").length;
   return { total: tasks.length, completed, percent: tasks.length ? Math.round(completed / tasks.length * 100) : 0 };
 }
+export function withContainerLoadingTasks(shipment, actor, now = new Date().toISOString()) {
+  if (isShipmentCancelled(shipment) || !["FCL", "CrossFCL"].includes(shipment.cargoType) || !shipment.containers?.length) return shipment;
+  const active = new Set(shipment.containers.map((container) => container.id));
+  const tasks = (shipment.tasks || []).map((task) => task.containerId && !active.has(task.containerId) && !operationDone(task)
+    ? { ...task, status: "Not Applicable", updatedAt: now, updatedBy: actor } : task);
+  shipment.containers.forEach((container, index) => {
+    const templateKey = `container-loading:${container.id}`;
+    if (tasks.some((task) => task.templateKey === templateKey)) return;
+    tasks.push({ id: "OP-" + shipment.id + "-" + templateKey, templateKey, containerId: container.id,
+      title: "Loading Confirmation / " + containerLabel(container, index), taskType: "Operation", status: "Pending", priority: "High",
+      deadlineSource: "containerLoading", deadlineRequired: true, dueDate: container.loadingDate || "", createdAt: now, createdBy: actor, assignedTo: actor, operation: true });
+  });
+  return { ...shipment, tasks };
+}
 export function generateOperationChecklist(shipment, actor, now = new Date().toISOString()) {
   if (isShipmentCancelled(shipment)) return shipment;
   const mode = operationMode(shipment);
@@ -93,7 +109,10 @@ export function generateOperationChecklist(shipment, actor, now = new Date().toI
     template.push(["import-customs", "Import Customs Clearance", "customsCutOff"]);
     if (direction === "Import") template = template.filter(([key]) => key !== "export-customs");
   }
-  const tasks = [...(shipment.tasks || [])];
+  const tasks = [...(withContainerLoadingTasks(shipment, actor, now).tasks || [])];
+  if (["FCL", "CrossFCL"].includes(shipment.cargoType) && shipment.containers?.length) {
+    template = template.filter(([key]) => key !== "loading");
+  }
   const keys = new Set(tasks.map((task) => task.templateKey));
   const titles = new Set(tasks.map((task) => String(task.title).trim().toLowerCase()));
   template.forEach(([key, title, source]) => {

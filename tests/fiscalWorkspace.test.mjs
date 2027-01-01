@@ -5,7 +5,7 @@ import { JSDOM } from "jsdom";
 import { createServer } from "vite";
 import { currentOperationalDate } from "../src/utils/fiscalYears.js";
 
-test("compact filters, archive scope, closing review and new-year collection share the same local records", async () => {
+test("strict year scope, closing review and new-year collection share the same local records", async () => {
   const dom = new JSDOM('<div id="root" data-preview="mobile"></div>', { url: "http://localhost/" });
   globalThis.window = dom.window; globalThis.document = dom.window.document; globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} }); window.scrollTo = () => {};
@@ -23,9 +23,11 @@ test("compact filters, archive scope, closing review and new-year collection sha
     assert.equal(document.getElementById("shipment-advanced-filters").hidden, true);
     await click("Filters"); assert.equal(document.getElementById("shipment-advanced-filters").hidden, false);
     await click("Filters");
-    await select(document.querySelector('[aria-label="File Archive"]'), "archive");
-    assert.ok(document.querySelector("tbody").textContent.includes(`SHP-${previous}-014`));
+    assert.equal(document.querySelector('[aria-label="File Archive"]'), null);
     assert.ok(!document.querySelector("tbody").textContent.includes(`SHP-${previous}-015`));
+    await select(document.querySelector('[aria-label="Financial Year"]'), previous);
+    assert.ok(document.querySelector("tbody").textContent.includes(`SHP-${previous}-014`));
+    assert.ok(document.querySelector("tbody").textContent.includes(`SHP-${previous}-015`));
     await act(async () => document.querySelector('[aria-label="Financial Years & Archive"]').click());
     await select(document.querySelector('[aria-label="Year To Review"]'), previous);
     await click("Review Year Closing");
@@ -44,6 +46,7 @@ test("compact filters, archive scope, closing review and new-year collection sha
     assert.equal(document.querySelector(".financeDrawer"), null);
     assert.ok(document.querySelector(".financeFileWorkspace").textContent.includes("$0.00"));
     await click("Reports");
+    await select(document.querySelector('[aria-label="Financial Year"]'), String(Number(previous) + 1));
     const account = [...document.querySelectorAll("select")].find((element) => [...element.options].some((option) => option.value === "demo trading"));
     await select(account, "demo trading");
     assert.ok(document.querySelector(".reportsWorkspace").textContent.includes("Opening Balance"));

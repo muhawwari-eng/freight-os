@@ -412,6 +412,7 @@ export const emptyBookingForm = {
   pol: "",
   pod: "",
   containerType: "40HC",
+  containers: [{ id: "container-1", type: "40HC", number: "", loadingDate: "" }],
   cargoType: "FCL",
   qty: "",
   cbm: "",

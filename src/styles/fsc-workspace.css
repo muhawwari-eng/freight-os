@@ -209,6 +209,27 @@
   .shell .stats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 
+.containerEditor, .containerInvoiceLines { min-width: 0; padding-block: 16px; border-block-start: 1px solid var(--line, #dce8e0); }
+.containerEditor .panelHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.containerEditor h3 { font-size: 15px; margin: 0; }
+.containerRows { display: grid; gap: 12px; }
+.containerRow { display: grid; grid-template-columns: 24px minmax(130px, 1fr) minmax(140px, 1fr) minmax(150px, 1fr) 36px; gap: 12px; align-items: end; padding-block: 10px; border-bottom: 1px solid var(--line, #dce8e0); }
+.containerRow > *, .containerPriceRow > * { min-width: 0; }
+.containerRow input, .containerRow select, .containerPriceRow input { width: 100%; min-width: 0; box-sizing: border-box; }
+.containerRow button { width: 36px; height: 38px; padding: 8px; }
+.containerIndex { align-self: center; font-size: 13px; color: var(--muted); }
+.containerPriceRows { display: grid; gap: 12px; margin-top: 16px; }
+.containerPriceRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, 1fr); align-items: center; gap: 12px; border-bottom: 1px solid var(--line, #dce8e0); padding-bottom: 10px; }
+.containerPriceRow strong, .invoiceContainerPrice { overflow-wrap: anywhere; }
+.invoiceContainerPrice { display: block; margin-top: 4px; white-space: normal; font-size: 11px; }
+@media (max-width: 650px) {
+  .containerRow { grid-template-columns: 24px minmax(0, 1fr) 36px; gap: 10px; }
+  .containerRow > :nth-child(2), .containerRow > :nth-child(3), .containerRow > :nth-child(4) { grid-column: 2; }
+  .containerRow > :first-child { grid-column: 1; grid-row: 1; }
+  .containerRow > button { grid-column: 3; grid-row: 1; }
+  .containerPriceRow { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (min-width: 1101px) and (max-width: 1399px) {
   .shell > .main { padding-inline: 20px; }
   .shell .hero .globalSearchBox { order: 2; flex: 1 0 100%; }

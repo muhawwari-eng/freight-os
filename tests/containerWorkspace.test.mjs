@@ -1,0 +1,53 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import React, { act } from "react";
+import { JSDOM } from "jsdom";
+import { createServer } from "vite";
+import { currentOperationalDate } from "../src/utils/fiscalYears.js";
+
+test("mixed booking, independent loading dates, direct financial navigation and invoice line editing work together", async () => {
+  const dom = new JSDOM('<div id="root" data-preview="mobile"></div>', { url: "http://localhost/" });
+  globalThis.window = dom.window; globalThis.document = dom.window.document; globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} }); window.scrollTo = () => {};
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true; }; window.HTMLDialogElement.prototype.close = function () { this.open = false; };
+  const { createRoot } = await import("react-dom/client"); const root = createRoot(document.getElementById("root"));
+  const server = await createServer({ cacheDir: "node_modules/.vite-test-container-ui", server: { middlewareMode: true, ws: false }, optimizeDeps: { noDiscovery: true, include: [] } });
+  try {
+    const { WorkspacePreview } = await server.ssrLoadModule("/src/workspacePreview.jsx");
+    const click = async (text, scope = document) => { const button = [...scope.querySelectorAll("button")].find((item) => item.textContent.trim() === text); assert.ok(button, text); await act(async () => button.click()); };
+    const fill = async (element, value) => { assert.ok(element); await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(element, value); element.dispatchEvent(new window.Event("input", { bubbles: true })); }); };
+    const select = async (element, value) => { assert.ok(element); await act(async () => { element.value = value; element.dispatchEvent(new window.Event("change", { bubbles: true })); }); };
+    const today = currentOperationalDate();
+    await act(async () => root.render(React.createElement(WorkspacePreview, { user: { email: "demo@fsc.local" } })));
+    await click("New Booking");
+    await click("Add Container");
+    assert.equal(document.querySelectorAll(".containerRow").length, 2);
+    await select(document.querySelectorAll(".containerRow select")[0], "20GP");
+    await fill(document.querySelector('[aria-label="Loading Date 1"]'), today.slice(0,8) + "15");
+    await fill(document.querySelector('[aria-label="Loading Date 2"]'), today.slice(0,8) + "20");
+    const form = document.querySelector(".bookingFlow");
+    await act(async () => form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })));
+    const demo = [...document.querySelectorAll("tbody tr")].find((row) => row.textContent.includes("DEMO-"));
+    assert.ok(demo); assert.ok(demo.textContent.includes("1 x 20GP + 1 x 40HC"));
+    await act(async () => demo.click());
+    const detail = document.querySelector(".containerEditor").textContent;
+    assert.ok(detail.includes(today.slice(0,8) + "15")); assert.ok(detail.includes(today.slice(0,8) + "20"));
+    await click("Financial File");
+    assert.ok(document.querySelector(".financeFileWorkspace").textContent.includes("DEMO-"));
+    await click("Add Sales Invoice");
+    const party = [...document.querySelectorAll(".financeForm select")].find((item) => [...item.options].some((option) => option.value === "Demo Trading"));
+    await select(party, "Demo Trading");
+    await act(async () => document.querySelector(".containerInvoiceLines input[type=checkbox]").click());
+    await fill(document.querySelector('[aria-label="Container Price 1"]'), "1000");
+    await fill(document.querySelector('[aria-label="Container Price 2"]'), "1500");
+    await act(async () => document.querySelector(".financeForm").dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })));
+    assert.equal(document.querySelector(".financeDrawer"), null);
+    assert.ok(document.querySelector(".financeLedger").textContent.includes("$2,500.00"));
+    assert.equal(document.querySelectorAll(".invoiceContainerPrice").length, 2);
+    await click("Edit", document.querySelector(".financeLedger"));
+    assert.equal(document.querySelector('[aria-label="Container Price 2"]').value, "1500");
+    await fill(document.querySelector('[aria-label="Container Price 2"]'), "1700");
+    await act(async () => document.querySelector(".financeForm").dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })));
+    assert.ok(document.querySelector(".financeLedger").textContent.includes("$2,700.00"));
+  } finally { await act(async () => root.unmount()); await server.close(); dom.window.close(); delete globalThis.window; delete globalThis.document; delete globalThis.IS_REACT_ACT_ENVIRONMENT; }
+});

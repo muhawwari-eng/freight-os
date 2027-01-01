@@ -1,7 +1,7 @@
 import { t } from "../i18n/index.js";
 import { useMemo, useState } from "react";
 import { CalendarDays, Columns3, Filter, LayoutList, TableProperties, X } from "lucide-react";
-import { fiscalShipmentView, shipmentFiscalGroup } from "../utils/fiscalYears";
+import { shipmentsInFiscalYear } from "../utils/fiscalYears";
 import { useSmallScreen } from "../utils/responsive";
 import { isShipmentCancelled } from "../utils/shipmentStatus";
 import { moveShipmentColumn, normalizeShipmentColumns, shipmentColumns } from "../utils/shipmentColumns";
@@ -39,7 +39,6 @@ export function ShipmentsScreen({ fiscal, userId, resetShipmentFilters, query, s
   const effectiveViewMode = viewMode === "auto" ? smallScreen ? "mobile" : "table" : viewMode;
   const [savedView, setSavedView] = useState("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [fileScope, setFileScope] = useState("workspace");
   const filterLabels = { customer: "Customer", line: "Company / Line", pol: "POL", pod: "POD", entryMonth: "Entry Month", status: "Status", cargoType: "Cargo Type", paymentStatus: "Payment" };
   const activeFilters = Object.entries(shipmentFilters).filter(([, value]) => value && value !== "all");
   const [selectedIds, setSelectedIds] = useState([]);
@@ -62,7 +61,7 @@ export function ShipmentsScreen({ fiscal, userId, resetShipmentFilters, query, s
   }
 
   function renderColumn(shipment, key) {
-    if (key === "id") return <><b>{shipment.id}</b>{fiscal && shipmentFiscalGroup(shipment, fiscal.year, fiscal.startMonth) === "carried" && <small className="carriedFileTag">{t("Open From Previous Year")}</small>}</>;
+    if (key === "id") return <b>{shipment.id}</b>;
     if (key === "health") return renderHealth(shipment);
     if (key === "cargoType") return <span className={`typeBadge ${(shipment.cargoType || "FCL").toLowerCase()}`}>{shipment.cargoType || t("FCL")}</span>;
     if (key === "containers") return <>{getShipmentLoadDescription(shipment)}<br /><small>{getShipmentBillableQty(shipment)} {getShipmentUnitLabel(shipment)}</small></>;
@@ -82,7 +81,7 @@ export function ShipmentsScreen({ fiscal, userId, resetShipmentFilters, query, s
   }
 
   const viewFilteredShipments = useMemo(() => {
-    const scoped = fiscal ? fiscalShipmentView(filtered, fiscal.year, fiscal.startMonth, fileScope) : filtered;
+    const scoped = fiscal ? shipmentsInFiscalYear(filtered, fiscal.year, fiscal.startMonth) : filtered;
     return scoped.filter((shipment) => {
       if (savedView === "all") return true;
       if (savedView === "active") return !isShipmentCancelled(shipment) && shipment.status !== "Completed";
@@ -97,7 +96,7 @@ export function ShipmentsScreen({ fiscal, userId, resetShipmentFilters, query, s
       if (savedView === "missingDocs") return !isShipmentCancelled(shipment) && getMissingDocumentTypes(shipment).length > 0;
       return true;
     });
-  }, [activeFxRate, filtered, savedView, fiscal, fileScope]);
+  }, [activeFxRate, filtered, savedView, fiscal]);
 
   const sortedShipments = useMemo(() => {
     const direction = sortConfig.direction === "asc" ? 1 : -1;
@@ -196,7 +195,6 @@ export function ShipmentsScreen({ fiscal, userId, resetShipmentFilters, query, s
                   <button key={mode} className={effectiveViewMode === mode ? "active" : ""} aria-label={t(mode)} title={t(mode)} aria-pressed={effectiveViewMode === mode} type="button" onClick={() => setViewMode(mode)}><Icon size={17} /></button>
                 ))}
               </div>
-              {fiscal && <select aria-label={t("File Archive")} value={fileScope} onChange={(event) => setFileScope(event.target.value)}><option value="workspace">{t("Current Year & Open Files")}</option><option value="carried">{t("Open From Previous Years")}</option><option value="archive">{t("Previous Years Archive")}</option></select>}
               <select aria-label={t("Shipment View")} value={savedView} onChange={(event) => setSavedView(event.target.value)}>{savedViews.map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}</select>
               {role === "admin" && selectedIds.length > 0 && (
                 <div className="bulkActions">

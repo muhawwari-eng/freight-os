@@ -68,6 +68,7 @@ export function ContainerSelect({ value, onChange }) {
   ];
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)}>
+      {!containerTypes.some(([code]) => code === value) && <option value={value || ""}>{value || t("Not set")}</option>}
       {containerTypes.map(([code, label]) => (
         <option key={code} value={code}>{t(label)}</option>
       ))}

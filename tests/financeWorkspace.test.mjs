@@ -32,5 +32,11 @@ test("financial workspace keeps ledger values, numeric file order and role restr
     for (const restricted of ["SI-PRIVATE", "Expected Profit", "Cash Position", "Customer balance", "$2,000.75", "Customer Invoice PDF", "Profit Report PDF"]) assert.ok(!supplier.includes(restricted), restricted);
     assert.ok(supplier.includes("PI-VISIBLE"));
     assert.ok(supplier.includes("$1,500.25"));
+    const years = [2026, 2027, 2027, 2028].map((year, index) => ({ ...shipments[0], id: `SHP-${year}-${index + 1}`, entryDate: `${year}-01-01` }));
+    const scoped = renderToStaticMarkup(React.createElement(FinancialManagementScreen, { ...base, shipments: years, fiscal: { year: 2027, startMonth: 1 }, initialShipmentId: "SHP-2027-2" }));
+    assert.ok(scoped.includes("SHP-2027-2 - Client"));
+    assert.ok(scoped.includes("SHP-2027-3"));
+    assert.ok(!scoped.includes("SHP-2026-1"));
+    assert.ok(!scoped.includes("SHP-2028-4"));
   } finally { await server.close(); }
 });

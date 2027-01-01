@@ -1,7 +1,7 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { COMPANY_INFO, FSC_LOGO_DATA_URL } from "../data/defaults";
-import { calcSalesUsd, getPaymentSummary, getShipmentBillableQty, getShipmentFinancialLedger, getShipmentLoadDescription, getShipmentUnitLabel, isAirShipment, isFclShipment, money, paymentAmountUsd, safeFileName } from "../utils/freight";
+import { calcSalesUsd, getPaymentSummary, getShipmentBillableQty, getShipmentFinancialLedger, getShipmentLoadDescription, getShipmentUnitLabel, isAirShipment, money, paymentAmountUsd, safeFileName } from "../utils/freight";
 
 export function generateSupplierSettlementPdf(batch) {
   const doc = new jsPDF();
@@ -27,7 +27,6 @@ export function getInvoiceNumber(shipment) {
 }
 
 export function getContainerDescription(shipment) {
-  if (isFclShipment(shipment)) return `${Number(shipment?.qty || 0)} x ${shipment?.containerType || "Container"}`;
   return getShipmentLoadDescription(shipment);
 }
 

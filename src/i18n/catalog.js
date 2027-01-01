@@ -6,6 +6,7 @@ import administration from "./administration.js";
 import dialogs from "./dialogs.js";
 import cancellation from "./cancellation.js";
 import fiscalYears from "./fiscalYears.js";
+import containers from "./containers.js";
 // English source labels are stable keys; stored accounting values stay unchanged.
 const entries = [
   ["New Shipment", "شحنة جديدة", "Yeni sevkiyat"],
@@ -26,7 +27,7 @@ const entries = [
   ["Language and appearance", "اللغة والمظهر", "Dil ve görünüm"],
   ["Saved on this device", "محفوظ على هذا الجهاز", "Bu cihazda kaydedildi"],
 ];
-const all = [...common, ...finance, ...operations, ...shipments, ...administration, ...dialogs, ...cancellation, ...fiscalYears, ...entries];
+const all = [...common, ...finance, ...operations, ...shipments, ...administration, ...dialogs, ...cancellation, ...fiscalYears, ...containers, ...entries];
 function catalog(column) {
   const result = {};
   for (const row of all) {

@@ -3,7 +3,8 @@ import { useState } from "react";
 import { ShipmentCancellation } from "../components/ShipmentCancellation";
 import { isShipmentCancelled } from "../utils/shipmentStatus";
 import { OperationCenter } from "./OperationCenter";
-import { CargoSelect, ContainerSelect, CustomerSelect, FormField, PaymentSelect, PaymentSummaryBox, PortSelect, StatusSelect, SupplierSelect } from "../components/freightComponents";
+import { CargoSelect, CustomerSelect, FormField, PaymentSelect, PaymentSummaryBox, PortSelect, StatusSelect, SupplierSelect } from "../components/freightComponents";
+import { ContainerEditor } from "../components/ContainerEditor";
 import { generateInvoicePdf } from "../services/pdf";
 import { calcExpensesUsd, calcGrossProfit, calcNetProfit, calcSalesUsd, calcTotalCostUsd, calcTransportTry, getExpenses, getMissingDocumentTypes, getPayments, getShipmentBillableQty, getShipmentDocuments, getShipmentFinancialLedger, getShipmentHealth, getShipmentInternalNotes, getShipmentLoadDescription, getShipmentPaymentStatus, getShipmentShareLinks, getShipmentUnitLabel, getTaskStatus, getTasks, getTimelineEvents, getTransports, isAirShipment, isFclShipment, isFullTruckShipment, money, requiredShipmentDocumentTypes } from "../utils/freight";
 
@@ -111,14 +112,13 @@ function ShipmentEditForm({ editForm, editIsFcl, editIsAir, editIsFullTruck, sav
         <FormField label={t("Shipment Status")}><StatusSelect value={editForm.status} onChange={(value) => updateEdit("status", value)} /></FormField>
         <FormField label={t("Payment Status")}><PaymentSelect value={editForm.paymentStatus} onChange={(value) => updateEdit("paymentStatus", value)} disabled={!canEditCore} /></FormField>
         <FormField label={t("Cargo Type")}><CargoSelect value={editForm.cargoType} onChange={(value) => updateEdit("cargoType", value)} /></FormField>
-        {canEditCore && editIsFcl && <FormField label={t("Container Type")}><ContainerSelect value={editForm.containerType} onChange={(value) => updateEdit("containerType", value)} /></FormField>}
-        {canEditCore && editIsFcl && <FormField label={t("Container Quantity")}><input type="number" min="0" step="1" value={editForm.qty} onChange={(e) => updateEdit("qty", e.target.value)} /></FormField>}
         {canEditCore && editIsFullTruck && <FormField label={t("Truck Quantity")}><input type="number" min="0" step="1" value={editForm.qty} onChange={(e) => updateEdit("qty", e.target.value)} /></FormField>}
         {canEditCore && !editIsFcl && !editIsFullTruck && <FormField label={t("Package Count")}><input type="number" min="0" step="1" value={editForm.packageCount} onChange={(e) => updateEdit("packageCount", e.target.value)} /></FormField>}
         {canEditCore && !editIsFcl && !editIsFullTruck && !editIsAir && <FormField label={t("CBM")}><input type="number" min="0" step="0.001" value={editForm.cbm} onChange={(e) => updateEdit("cbm", e.target.value)} /></FormField>}
         {canEditCore && !editIsFcl && !editIsFullTruck && <FormField label={t("Actual Weight KG")}><input type="number" min="0" step="0.01" value={editForm.actualWeightKg} onChange={(e) => updateEdit("actualWeightKg", e.target.value)} /></FormField>}
         {canEditCore && editIsAir && <FormField label={t("Volumetric Weight KG")}><input type="number" min="0" step="0.01" value={editForm.volumetricWeightKg} onChange={(e) => updateEdit("volumetricWeightKg", e.target.value)} /></FormField>}
       </div>
+      {editIsFcl && <ContainerEditor shipment={editForm} structureLocked={!canEditCore} onChange={(fields) => Object.entries(fields).forEach(([key, value]) => updateEdit(key, value))} />}
       <div className="actions mt">
         <button className="saveBtn" type="submit">{t("Save Changes")}</button>
         <button className="ghostBtn" type="button" onClick={() => setIsEditing(false)}>{t("Cancel")}</button>
@@ -141,7 +141,7 @@ function TimelineItem({ event }) {
   );
 }
 
-export function ShipmentDetailsScreen({ cancellationProps, operationProps, selectedShipment, activeFxRate, canSeeFinance, canEditOperation, startEditShipment, setTab, isEditing, saveEditShipment, editForm, customers, updateEdit, canEditCore, suppliers, ports, setIsEditing, createAutoTasksForShipment, toggleTaskStatus, role, deleteTask, saveShipmentDocument, deleteShipmentDocument, toggleShipmentDocumentCustomerDownload, shareShipmentWithCustomer, disableShipmentShareLink, duplicateShipment, addInternalNoteToShipment }) {
+export function ShipmentDetailsScreen({ onOpenFinancialFile, cancellationProps, operationProps, selectedShipment, activeFxRate, canSeeFinance, canEditOperation, startEditShipment, setTab, isEditing, saveEditShipment, editForm, customers, updateEdit, canEditCore, suppliers, ports, setIsEditing, createAutoTasksForShipment, toggleTaskStatus, role, deleteTask, saveShipmentDocument, deleteShipmentDocument, toggleShipmentDocumentCustomerDownload, shareShipmentWithCustomer, disableShipmentShareLink, duplicateShipment, addInternalNoteToShipment }) {
   const [detailTab, setDetailTab] = useState("overview");
   const [documentType, setDocumentType] = useState("Bill of Lading");
   const [noteText, setNoteText] = useState("");
@@ -219,7 +219,7 @@ export function ShipmentDetailsScreen({ cancellationProps, operationProps, selec
               <div className="quickActionGrid">
                 <button type="button" onClick={() => setDetailTab("documents")}>{t("Documents")}</button>
                 {canEditOperation && !isShipmentCancelled(selectedShipment) && <button type="button" onClick={() => createAutoTasksForShipment(selectedShipment)}>{t("Create Reminders")}</button>}
-                {canSeeFinance && <button type="button" onClick={() => setTab("financialManagement")}>{t("Financial File")}</button>}
+                {canSeeFinance && <button type="button" onClick={() => onOpenFinancialFile?.(selectedShipment)}>{t("Financial File")}</button>}
                 <button type="button" onClick={() => setDetailTab("share")}>{t("Share Link")}</button>
                 <button type="button" onClick={() => setDetailTab("notes")}>{t("Internal Notes")}</button>
               </div>
@@ -235,6 +235,7 @@ export function ShipmentDetailsScreen({ cancellationProps, operationProps, selec
                   <b>{getShipmentLoadDescription(selectedShipment)}</b>
                 </div>
               </div>
+              {isFclShipment(selectedShipment) && <ContainerEditor shipment={selectedShipment} readOnly />}
               <div className="detailGrid">
                 <p><b>{t("Entry Date:")}</b> {selectedShipment.entryDate || t("Not set")}</p>
                 <p><b>{t("Customer:")}</b> {selectedShipment.customer}</p>

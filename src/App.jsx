@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { cancelShipment, reactivateShipment, recordCancellationRefund } from "./utils/cancellation";
 import { isShipmentCancelled } from "./utils/shipmentStatus";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { assertFiscalMutation, fiscalRange, fiscalShipmentView, fiscalFinancialShipments, periodFinancials, shipmentsInFiscalYear } from "./utils/fiscalYears";
+import { assertFiscalMutation, fiscalRange, fiscalYearForDate, fiscalShipmentView, fiscalFinancialShipments, periodFinancials, shipmentsInFiscalYear } from "./utils/fiscalYears";
+import { containerFields, invoicePricing, shipmentContainers } from "./utils/containers";
 import { dashboardShipmentMetrics, dashboardTaskSummary } from "./utils/dashboard";
 import { useFiscalYears } from "./utils/useFiscalYears";
 import { loadFiscalState, setFiscalStartMonth, changeFiscalYearStatus } from "./services/fiscalYears";
@@ -40,7 +41,7 @@ import { MobileNavigation } from "./components/MobileNavigation";
 import { AppSidebar } from "./components/AppSidebar";
 import { WorkspaceHeader } from "./components/WorkspaceHeader";
 import { OperationCenter } from "./screens/OperationCenter";
-import { generateOperationChecklist, operationDone, operationReminderCandidates, operationStatus, taskDeadline } from "./utils/operations";
+import { generateOperationChecklist, withContainerLoadingTasks, operationDone, operationReminderCandidates, operationStatus, taskDeadline } from "./utils/operations";
 import { PresentationScreen, PresentationSetup } from "./screens/PresentationMode";
 import { presentationStorageKey, readPresentationMode } from "./utils/presentation";
 import { supplierKey } from "./utils/supplierSettlement";
@@ -146,6 +147,7 @@ export default function App({ authenticatedUser }) {
   const [profile, setProfile] = useState(null);
   const [lineFilter, setLineFilter] = useState("all");
   const [tab, setTab] = useState("dashboard");
+  const [financeShipmentId, setFinanceShipmentId] = useState("");
   const [globalSearch, setGlobalSearch] = useState("");
   const [selectedShipment, setSelectedShipmentRow] = useState(null);
   const setSelectedShipment = useCallback((update) => setSelectedShipmentRow((previous) => {
@@ -218,6 +220,12 @@ export default function App({ authenticatedUser }) {
   const dashboardShipments = useMemo(() => shipmentsInFiscalYear(shipments, fiscal.year, fiscal.startMonth), [shipments, fiscal.year, fiscal.startMonth]);
   const carriedShipmentCount = operationalShipments.length - dashboardShipments.length;
   const changeFiscalSelection = (value) => { fiscal.setYear(value); const range = fiscalRange(value, fiscal.startMonth); setReportFromDate(range.from); setReportToDate(range.to); setFinancialMonth(range.from ? range.from.slice(0, 7) : getCurrentMonthKey()); };
+  const openFinancialFile = (shipment) => {
+    const year = fiscalYearForDate(shipment.entryDate || shipment.createdAt, fiscal.startMonth);
+    if (year && fiscal.year !== "all" && year !== Number(fiscal.year)) changeFiscalSelection(year);
+    setFinanceShipmentId(shipment.id);
+    setTab("financialManagement");
+  };
   const globalSearchResults = useMemo(() => {
     const term = globalSearch.trim().toLowerCase();
     if (term.length < 2) return [];
@@ -2199,17 +2207,17 @@ function saveEditShipment(e) {
   if (editForm.status === "Completed" && getTasks(selectedShipment).some((task) => !operationDone(task))
     && !confirm(t("This shipment has incomplete operation tasks. Mark the shipment Completed anyway?"))) return;
   const draftShipment = { ...editForm };
-  const billableQty = getShipmentBillableQty(draftShipment);
+  const billableQty = isFclShipment(draftShipment) && draftShipment.containers?.length ? draftShipment.containers.length : getShipmentBillableQty(draftShipment);
   const isFcl = isFclShipment(draftShipment);
   const isAir = isAirShipment(draftShipment);
   const isFullTruck = isFullTruckShipment(draftShipment);
 
-  const updatedShipment = ensureCustomerReceiptForStatus(normalizeShipment(withTimeline({
+  let updatedShipment = ensureCustomerReceiptForStatus(normalizeShipment(withTimeline({
     ...selectedShipment,
     ...editForm,
     id: selectedShipment.id, // Never change shipment ID during editing.
-    containerType: isFcl ? editForm.containerType || selectedShipment.containerType || "40HC" : "",
-    qty: (isFcl || isFullTruck) ? Number(editForm.qty || 0) : billableQty,
+    containerType: isFcl ? (editForm.containers?.length ? editForm.containers[0].type : editForm.containerType || selectedShipment.containerType || "") : "",
+    qty: isFcl ? billableQty : isFullTruck ? Number(editForm.qty || 0) : billableQty,
     cbm: (isAir || isFcl || isFullTruck) ? "" : editForm.cbm,
     actualWeightKg: editForm.actualWeightKg,
     volumetricWeightKg: editForm.volumetricWeightKg,
@@ -2218,10 +2226,12 @@ function saveEditShipment(e) {
     vessel: isAir ? "Not set" : editForm.vessel || "Not set",
     updatedAt: new Date().toISOString(),
   }, createTimelineEvent("Shipment", "Shipment updated", `Status: ${selectedShipment.status || "Not set"} -> ${editForm.status || "Not set"}`))));
+  if (updatedShipment.operationChecklistVersion) updatedShipment = withContainerLoadingTasks(updatedShipment, user?.email || "owner");
 
-  setShipments((prev) =>
+  const saved = setShipments((prev) =>
     dedupeShipments(prev.map((s) => (s.id === selectedShipment.id ? updatedShipment : s)))
   );
+  if (saved === false) return;
   setSelectedShipment(updatedShipment);
   setIsEditing(false);
 }
@@ -2231,12 +2241,12 @@ function addShipmentFromForm(e) {
     const isFcl = isFclShipment(bookingForm);
     const isAir = isAirShipment(bookingForm);
     const isFullTruck = isFullTruckShipment(bookingForm);
-    const billableQty = getShipmentBillableQty(bookingForm);
+    const billableQty = isFcl ? shipmentContainers(bookingForm).length : getShipmentBillableQty(bookingForm);
     if (!bookingForm.customer || !bookingForm.line || !bookingForm.pol || !bookingForm.pod) {
       alert(t("Please fill customer, line, and route."));
       return;
     }
-    if (!billableQty || ((isFcl || isFullTruck) && !bookingForm.qty) || (!isFcl && !isFullTruck && !isAir && !bookingForm.cbm) || (isAir && !billableQty)) {
+    if (!billableQty || (isFullTruck && !bookingForm.qty) || (!isFcl && !isFullTruck && !isAir && !bookingForm.cbm) || (isAir && !billableQty)) {
       alert(`Please fill a valid ${getShipmentUnitLabel(bookingForm)} quantity for this shipment.`);
       return;
     }
@@ -2250,8 +2260,9 @@ function addShipmentFromForm(e) {
       pol: bookingForm.pol,
       pod: bookingForm.pod,
       containerType: isFcl ? bookingForm.containerType : "",
+      ...(isFcl ? containerFields(shipmentContainers(bookingForm)) : {}),
       cargoType: bookingForm.cargoType,
-      qty: (isFcl || isFullTruck) ? Number(bookingForm.qty) : billableQty,
+      qty: billableQty,
       cbm: (isAir || isFcl || isFullTruck) ? "" : bookingForm.cbm,
       actualWeightKg: bookingForm.actualWeightKg,
       volumetricWeightKg: bookingForm.volumetricWeightKg,
@@ -2434,12 +2445,14 @@ function addShipmentFromForm(e) {
       return;
     }
     const current = shipments.find((item) => item.id === shipmentId);
+    let pricing;
+    try { pricing = invoicePricing(invoiceForm); } catch (error) { alert(t(error.message)); return false; }
     if (isShipmentCancelled(current) && (editingInvoiceId
       ? !getShipmentFinancialLedger(current, activeFxRate).rows.some((row) => row.id === editingInvoiceId)
       : invoiceForm.category !== "Cancellation Fee")) { alert(t("Only cancellation charges can be added to a cancelled file.")); return false; }
 
     let updatedSelected = null;
-    setShipments((previous) => previous.map((shipment) => {
+    const saved = setShipments((previous) => previous.map((shipment) => {
       if (shipment.id !== shipmentId) return shipment;
       if (shipment.financialClosed) {
         alert(t("This financial file is closed. Reopen it before changing invoices."));
@@ -2447,8 +2460,7 @@ function addShipmentFromForm(e) {
       }
       const prior = getFinancialInvoices(shipment).find((row) => row.id === editingInvoiceId);
       const invoiceNo = editingInvoiceId ? prior?.invoiceNo : getNextFinancialInvoiceNumber(shipment, invoiceForm.invoiceType);
-      const amount = Number(invoiceForm.amount || 0);
-      const quantity = Math.max(Number(invoiceForm.quantity || 1) || 1, 1);
+      const { amount, quantity } = pricing;
       const approvalStatus = invoiceForm.approvalStatus || (invoiceForm.invoiceType === "Purchase" && amount * quantity >= 1000 ? "Pending" : "Approved");
       const invoice = {
         ...invoiceForm,
@@ -2490,6 +2502,7 @@ function addShipmentFromForm(e) {
       if (selectedShipment?.id === shipmentId) updatedSelected = updated;
       return updated;
     }));
+    if (saved === false) return false;
     if (updatedSelected) setSelectedShipment(updatedSelected);
   }
 
@@ -3285,7 +3298,7 @@ function importLocalBackup(event) {
 
         {tab === "dashboard" && <DashboardScreen totals={totals} taskDashboard={dashboardTasks} carriedShipmentCount={carriedShipmentCount} canSeeFinance={canSeeFinance} notifications={notifications} clearNotifications={clearNotifications} markNotificationRead={markNotificationRead} actionCenter={actionCenter} financialDashboard={financialDashboard} cashPosition={cashPosition} monthlyFinancialDashboard={monthlyFinancialDashboard} financialMonth={financialMonth} setFinancialMonth={setFinancialMonth} dashboardCharts={dashboardCharts} shipments={dashboardShipments} activeFxRate={activeFxRate} openShipmentDetails={openShipmentDetails} />}
 
-        {tab === "details" && selectedShipment && <ShipmentDetailsScreen cancellationProps={{ onCancelShipment: cancelBooking, onReactivateShipment: reactivateBooking, onRefund: refundCancelledBooking }} operationProps={{ onCheckReminders: checkOperationReminders, onReadAlert: readOperationAlert, canEdit: canEditOperation, onTaskSave: saveOperationTask, onGenerate: generateShipmentOperation, onShipmentSave: saveShipmentOperation, onMove: moveOperationTask, onOpenShipment: openShipmentDetails }} selectedShipment={selectedShipment} activeFxRate={activeFxRate} canSeeFinance={canSeeFinance} canEditOperation={canEditOperation} startEditShipment={startEditShipment} setTab={setTab} isEditing={isEditing} saveEditShipment={saveEditShipment} editForm={editForm} customers={customers} updateEdit={updateEdit} canEditCore={canEditCore} suppliers={suppliers} ports={ports} setIsEditing={setIsEditing} createAutoTasksForShipment={createAutoTasksForShipment} toggleTaskStatus={toggleTaskStatus} role={role} deleteTask={deleteTask} saveShipmentDocument={saveShipmentDocument} deleteShipmentDocument={deleteShipmentDocument} toggleShipmentDocumentCustomerDownload={toggleShipmentDocumentCustomerDownload} shareShipmentWithCustomer={shareShipmentWithCustomer} disableShipmentShareLink={disableShipmentShareLink} duplicateShipment={duplicateShipment} addInternalNoteToShipment={addInternalNoteToShipment} />}
+        {tab === "details" && selectedShipment && <ShipmentDetailsScreen onOpenFinancialFile={openFinancialFile} cancellationProps={{ onCancelShipment: cancelBooking, onReactivateShipment: reactivateBooking, onRefund: refundCancelledBooking }} operationProps={{ onCheckReminders: checkOperationReminders, onReadAlert: readOperationAlert, canEdit: canEditOperation, onTaskSave: saveOperationTask, onGenerate: generateShipmentOperation, onShipmentSave: saveShipmentOperation, onMove: moveOperationTask, onOpenShipment: openShipmentDetails }} selectedShipment={selectedShipment} activeFxRate={activeFxRate} canSeeFinance={canSeeFinance} canEditOperation={canEditOperation} startEditShipment={startEditShipment} setTab={setTab} isEditing={isEditing} saveEditShipment={saveEditShipment} editForm={editForm} customers={customers} updateEdit={updateEdit} canEditCore={canEditCore} suppliers={suppliers} ports={ports} setIsEditing={setIsEditing} createAutoTasksForShipment={createAutoTasksForShipment} toggleTaskStatus={toggleTaskStatus} role={role} deleteTask={deleteTask} saveShipmentDocument={saveShipmentDocument} deleteShipmentDocument={deleteShipmentDocument} toggleShipmentDocumentCustomerDownload={toggleShipmentDocumentCustomerDownload} shareShipmentWithCustomer={shareShipmentWithCustomer} disableShipmentShareLink={disableShipmentShareLink} duplicateShipment={duplicateShipment} addInternalNoteToShipment={addInternalNoteToShipment} />}
 
 {tab === "shipments" && <ShipmentsScreen fiscal={fiscal} key={user.id} userId={user.id} resetShipmentFilters={resetShipmentFilters} query={query} setQuery={setQuery} shipmentFilters={shipmentFilters} customers={customers} updateShipmentFilter={updateShipmentFilter} suppliers={suppliers} setLineFilter={setLineFilter} ports={ports} canSeeFinance={canSeeFinance} role={role} filtered={filtered} openShipmentDetails={openShipmentDetails} activeFxRate={activeFxRate} deleteShipment={deleteShipment} bulkUpdateShipments={bulkUpdateShipments} />}
 
@@ -3299,7 +3312,7 @@ function importLocalBackup(event) {
 
         {tab === "receivables" && canSeeFinance && <ReceivablesScreen canManagePayments={canManagePayments} addReceivableToShipment={addReceivableToShipment} receivableForm={receivableForm} updateReceivable={updateReceivable} shipments={shipments} activeFxRate={activeFxRate} deletePayment={deletePayment} openShipmentDetails={openShipmentDetails} />}
 
-        {tab === "financialManagement" && canSeeFinance && <FinancialManagementScreen fiscal={fiscal} onCancelShipment={cancelBooking} onReactivateShipment={reactivateBooking} onRefund={refundCancelledBooking} saveSupplierSettlement={saveSupplierSettlement} cancelSupplierSettlement={cancelSupplierSettlement} updateFinancialPayment={updateFinancialPayment} deletePayment={deletePayment} shipments={financialRows} customers={customers} suppliers={suppliers} activeFxRate={activeFxRate} canManagePayments={canManagePayments} saveFinancialInvoice={saveFinancialInvoice} deleteFinancialInvoice={deleteFinancialInvoice} approveFinancialInvoice={approveFinancialInvoice} toggleFinancialClosed={toggleFinancialClosed} addInvoicePayment={addInvoicePayment} addAllocatedInvoicePayment={addAllocatedInvoicePayment} assignInvoicePayment={assignInvoicePayment} />}
+        {tab === "financialManagement" && canSeeFinance && <FinancialManagementScreen key={`${fiscal.year}:${financeShipmentId}`} initialShipmentId={financeShipmentId} fiscal={fiscal} onCancelShipment={cancelBooking} onReactivateShipment={reactivateBooking} onRefund={refundCancelledBooking} saveSupplierSettlement={saveSupplierSettlement} cancelSupplierSettlement={cancelSupplierSettlement} updateFinancialPayment={updateFinancialPayment} deletePayment={deletePayment} shipments={financialRows} customers={customers} suppliers={suppliers} activeFxRate={activeFxRate} canManagePayments={canManagePayments} saveFinancialInvoice={saveFinancialInvoice} deleteFinancialInvoice={deleteFinancialInvoice} approveFinancialInvoice={approveFinancialInvoice} toggleFinancialClosed={toggleFinancialClosed} addInvoicePayment={addInvoicePayment} addAllocatedInvoicePayment={addAllocatedInvoicePayment} assignInvoicePayment={assignInvoicePayment} />}
 
         {tab === "tasks" && <TasksScreen canEditOperation={canEditOperation} checkAndSendReminders={checkAndSendReminders} reminderRunning={reminderRunning} taskFilter={taskFilter} setTaskFilter={setTaskFilter} taskDashboard={taskDashboard} addTaskToShipment={addTaskToShipment} taskForm={taskForm} updateTask={updateTask} shipments={shipments} selectedTaskShipment={selectedTaskShipment} notifications={notifications} clearNotifications={clearNotifications} allTasks={allTasks} toggleTaskStatus={toggleTaskStatus} role={role} deleteTask={deleteTask} />}
         {tab === "operationCenter" && <OperationCenter onCheckReminders={checkOperationReminders} onReadAlert={readOperationAlert} shipments={operationalShipments} canEdit={canEditOperation} onTaskSave={saveOperationTask} onGenerate={generateShipmentOperation} onShipmentSave={saveShipmentOperation} onMove={moveOperationTask} onOpenShipment={openShipmentDetails} />}

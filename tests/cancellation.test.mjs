@@ -31,7 +31,7 @@ test("cancellation preserves identifiers, invoices, documents and task history w
   assert.equal(account(file, "Customer").totals.closing, 0); assert.equal(account(file, "Supplier").totals.closing, 0);
   assert.equal(supplierOpenInvoices([file], 40).length, 0); assert.equal(getAgingReport([file], 40).payables.total, 0);
   assert.equal(getNextFinancialInvoiceNumber(file, "Sale"), "SHP-2026-029-SI-002");
-  assert.equal(getNextShipmentId([file]), "SHP-2026-030");
+  assert.equal(getNextShipmentId([file], "2026-05-01"), "SHP-2026-030");
   assert.deepEqual(normalizeShipment(JSON.parse(JSON.stringify(file))).cancellation, file.cancellation);
 });
 

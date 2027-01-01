@@ -1,4 +1,5 @@
 import { financialPartyKey, isCancellationCharge, isShipmentCancelled } from "./shipmentStatus.js";
+import { containerSummary, invoiceSubtotal, shipmentContainers } from "./containers.js";
 
 export function money(value, currency = "USD") {
   return new Intl.NumberFormat("en-US", {
@@ -232,7 +233,7 @@ export function getShipmentUnitLabel(shipment) {
 }
 
 export function getShipmentLoadDescription(shipment) {
-  if (isFclShipment(shipment)) return `${Number(shipment?.qty || 0)} x ${shipment?.containerType || "Container"}`;
+  if (isFclShipment(shipment)) return containerSummary(shipment) || `0 x ${shipment?.containerType || "Container"}`;
   if (isFullTruckShipment(shipment)) return `${Number(shipment?.qty || 0)} full truck(s)`;
   const pieces = Number(shipment?.packageCount || 0) ? `${Number(shipment.packageCount)} pkg` : "Packages not set";
   const cbm = Number(shipment?.cbm || 0) ? `${Number(shipment.cbm)} CBM` : "CBM not set";
@@ -283,8 +284,7 @@ export function paymentAmountUsd(payment, shipment, exchangeRate) {
 }
 
 export function invoiceTaxAmount(invoice) {
-  const quantity = Number(invoice.quantity || 1) || 1;
-  const amount = Number(invoice.amount || 0) * quantity;
+  const amount = invoiceSubtotal(invoice);
   const taxRate = Number(invoice.taxRate || 0);
   return amount * taxRate / 100;
 }
@@ -294,8 +294,7 @@ export function getInvoiceSign(invoice) {
 }
 
 export function financialInvoiceAmountUsd(invoice, shipment, exchangeRate) {
-  const quantity = Number(invoice.quantity || 1) || 1;
-  const amount = (Number(invoice.amount || 0) * quantity) + invoiceTaxAmount(invoice);
+  const amount = invoiceSubtotal(invoice) + invoiceTaxAmount(invoice);
   const signedAmount = amount * getInvoiceSign(invoice);
   if ((invoice.currency || "USD") !== "USD") return signedAmount / getRate({ fx: invoice.fxRate || shipment?.fx }, exchangeRate);
   return signedAmount;
@@ -446,7 +445,7 @@ export function getShipmentFinancialLedger(shipment, exchangeRate) {
     });
     const appliedPayments = [...linked, ...allocated, ...compatibleUnlinked];
     const totalUsd = financialInvoiceAmountUsd(invoice, shipment, exchangeRate);
-    const taxUsd = financialInvoiceAmountUsd({ ...invoice, amount: invoiceTaxAmount(invoice), quantity: 1, taxRate: 0 }, shipment, exchangeRate);
+    const taxUsd = financialInvoiceAmountUsd({ ...invoice, lines: undefined, amount: invoiceTaxAmount(invoice), quantity: 1, taxRate: 0 }, shipment, exchangeRate);
     const paidUsd = appliedPayments.reduce((sum, payment) => sum + Number(payment.appliedAmountUsd ?? paymentAmountUsd(payment, shipment, exchangeRate)), 0);
     const remainingUsd = Math.max(totalUsd - paidUsd, 0);
     return {
@@ -635,7 +634,8 @@ export function getShipmentCalendarEvents(shipments) {
       shipment.cutOff && { id: `${shipment.id}-cutoff`, date: shipment.cutOff, type: "Cut-Off", shipment },
       shipment.etd && { id: `${shipment.id}-etd`, date: shipment.etd, type: "ETD", shipment },
       shipment.eta && { id: `${shipment.id}-eta`, date: shipment.eta, type: "ETA", shipment },
-      ...getTasks(shipment).filter((task) => task.dueDate).map((task) => ({ id: `${shipment.id}-${task.id}`, date: task.dueDate, type: task.taskType || "Task", title: task.title, shipment })),
+      ...shipmentContainers(shipment).filter((container) => container.loadingDate).map((container) => ({ id: `${shipment.id}-loading-${container.id}`, date: container.loadingDate, type: "Loading", title: `${container.type} ${container.number || ""}`, shipment })),
+      ...getTasks(shipment).filter((task) => task.dueDate && !task.containerId).map((task) => ({ id: `${shipment.id}-${task.id}`, date: task.dueDate, type: task.taskType || "Task", title: task.title, shipment })),
     ])
     .filter(Boolean)
     .sort((left, right) => String(left.date).localeCompare(String(right.date)));

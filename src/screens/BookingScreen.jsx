@@ -1,5 +1,6 @@
 import { t } from "../i18n/index.js";
-import { ContainerSelect, CustomerSelect, FormField, PaymentSelect, PortSelect, StatusSelect, SupplierSelect } from "../components/freightComponents";
+import { CustomerSelect, FormField, PaymentSelect, PortSelect, StatusSelect, SupplierSelect } from "../components/freightComponents";
+import { ContainerEditor } from "../components/ContainerEditor";
 import { getLocationType } from "../data/defaults";
 import { isAirShipment, isFclShipment, isFullTruckShipment } from "../utils/freight";
 
@@ -111,14 +112,14 @@ export function BookingScreen({ addShipmentFromForm, bookingForm, customers, upd
 
         <BookingSection title={t("Cargo Details")}>
           <FormField label={t("Shipment Type")}><input value={bookingForm.cargoType === "LCL" ? "Sea LCL" : bookingForm.cargoType === "RoadFull" ? "Road Full Truck" : bookingForm.cargoType === "CrossFCL" ? "Cross FCL" : bookingForm.cargoType} disabled /></FormField>
-          {isFcl && <FormField label={t("Container Type")}><ContainerSelect value={bookingForm.containerType} onChange={(value) => updateBooking("containerType", value)} /></FormField>}
-          {isFcl && <FormField label={t("Container Quantity")}><input type="number" min="0" step="1" value={bookingForm.qty} onChange={(e) => updateBooking("qty", e.target.value)} /></FormField>}
           {isFullTruck && <FormField label={t("Truck Quantity")}><input type="number" min="0" step="1" value={bookingForm.qty} onChange={(e) => updateBooking("qty", e.target.value)} /></FormField>}
           {!isFcl && !isFullTruck && <FormField label={t("Package Count")}><input type="number" min="0" step="1" value={bookingForm.packageCount} onChange={(e) => updateBooking("packageCount", e.target.value)} /></FormField>}
           {!isFcl && !isFullTruck && !isAir && <FormField label={t("CBM")}><input type="number" min="0" step="0.001" value={bookingForm.cbm} onChange={(e) => updateBooking("cbm", e.target.value)} required /></FormField>}
           {!isFcl && !isFullTruck && <FormField label={t("Actual Weight KG")}><input type="number" min="0" step="0.01" value={bookingForm.actualWeightKg} onChange={(e) => updateBooking("actualWeightKg", e.target.value)} /></FormField>}
           {isAir && <FormField label={t("Volumetric Weight KG")}><input type="number" min="0" step="0.01" value={bookingForm.volumetricWeightKg} onChange={(e) => updateBooking("volumetricWeightKg", e.target.value)} /></FormField>}
         </BookingSection>
+
+        {isFcl && <ContainerEditor shipment={bookingForm} onChange={(fields) => Object.entries(fields).forEach(([key, value]) => updateBooking(key, value))} />}
 
         <BookingSection title={t("Schedule & Status")}>
           {isSea && <FormField label={t("Cut-Off Date")}><input type="date" value={bookingForm.cutOff} onChange={(e) => updateBooking("cutOff", e.target.value)} /></FormField>}
